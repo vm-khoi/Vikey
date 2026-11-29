@@ -42,7 +42,7 @@ struct MenuBarContent: View {
             Button("Thoát Vikey") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 12)
     }
 }
 

@@ -25,6 +25,7 @@ struct MainView: View {
 
     var body: some View {
         page
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .alert("Vikey chưa được phép đọc địa chỉ trang web", isPresented: $browserDenied) {
             Button("Mở Cài đặt hệ thống") {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
