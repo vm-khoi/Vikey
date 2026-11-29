@@ -19,6 +19,7 @@ struct MainView: View {
     @State private var added = KeyboardStatus.isAdded
     @State private var sample = ""
     @State private var logText = ""
+    @State private var sharingLog = false
     /// The secret debug menu: five taps on the version (Tony, 2026-11-07).
     @AppStorage("debugMenu") private var debugMenu = false
     @State private var versionTaps = 0
@@ -26,7 +27,7 @@ struct MainView: View {
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 Section {   // the wordmark header (design/BRAND.md) instead of a plain navigation title
                     HStack(spacing: 12) {
@@ -49,9 +50,8 @@ struct MainView: View {
                     }
                 }
                 Section("Thử bàn phím") {
-                    TextField("Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ", text: $sample, axis: .vertical)
-                        .lineLimit(2...5)
-                        .onChange(of: sample) { _, t in
+                    TextField("Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ", text: $sample)
+                        .onChange(of: sample) { t in
                             #if DEBUG
                             // simulator tests read what was typed from here
                             let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("typed.txt")
@@ -89,14 +89,22 @@ struct MainView: View {
                 if debugMenu { debugSection }
                 Section {
                     Button { KeyboardStatus.openSettings() } label: {
-                        LabeledContent("Ngôn ngữ ứng dụng", value: Locale.current.localizedString(forLanguageCode: Bundle.main.preferredLocalizations.first ?? "en") ?? "")
+                        HStack {
+                            Text("Ngôn ngữ ứng dụng")
+                            Spacer()
+                            Text(Locale.current.localizedString(forLanguageCode: Bundle.main.preferredLocalizations.first ?? "en") ?? "")
+                        }
                     }
                     .foregroundStyle(.primary)
                     Button("Xem lại hướng dẫn") { didOnboard = false }
                     NavigationLink("Ghi nhận") { AcknowledgementsView() }
                     Link("Gửi góp ý", destination: Self.feedbackURL)
                     Link("vikey.app", destination: URL(string: "https://vikey.app")!)
-                    LabeledContent("Phiên bản", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))")   // version (build)
+                    HStack {
+                        Text("Phiên bản")
+                        Spacer()
+                        Text("\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))")
+                    }   // version (build)
                         .contentShape(Rectangle())
                         .onTapGesture {
                             versionTaps += 1
@@ -107,10 +115,10 @@ struct MainView: View {
                 }
             }
             .navigationTitle("Vikey")
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationBarHidden(true)
             .tint(Color.brand)   // one accent color (design/BRAND.md)
         }
-        .onChange(of: phase) { _, p in if p == .active { added = KeyboardStatus.isAdded; logText = KBLog.read() } }
+        .onChange(of: phase) { p in if p == .active { added = KeyboardStatus.isAdded; logText = KBLog.read() } }
         .onAppear { logText = KBLog.read() }
     }
 }
@@ -121,8 +129,11 @@ extension MainView {
         Section {
             Toggle(isOn: $diagnostics) { Tip("Hiện thông số", "Phía trên các phím hiện thời gian xử lý mỗi lần chạm, số lần rung và số lần chạm iOS gửi tới, và ghi vào nhật ký. Nhật ký không chứa chữ bạn gõ, chỉ có thời gian và loại phím (chữ, dấu cách, xoá…). Cần Truy cập đầy đủ để bàn phím ghi được nhật ký.") }
             if diagnostics {
-                ShareLink(item: logText.isEmpty ? "(nhật ký trống)" : logText, subject: Text("Vikey keyboard log")) {
+                Button { sharingLog = true } label: {
                     Label("Gửi nhật ký", systemImage: "square.and.arrow.up")
+                }
+                .sheet(isPresented: $sharingLog) {
+                    ActivityView(activityItems: [logText.isEmpty ? "(nhật ký trống)" : logText])
                 }
                 Button("Xoá nhật ký", role: .destructive) { KBLog.clear(); logText = "" }
                 Text(logText.isEmpty ? LocalizedStringKey("Chưa có gì. Mở bàn phím Vikey và gõ thử.") : LocalizedStringKey("\(logText.split(separator: "\n").count) dòng")).font(.footnote).foregroundStyle(.secondary)
@@ -173,7 +184,6 @@ struct Tip: View {
                 .buttonStyle(.plain)
                 .popover(isPresented: $shown) {
                     Text(tip).font(.callout).padding().frame(width: 280).fixedSize(horizontal: false, vertical: true)
-                        .presentationCompactAdaptation(.popover)
                 }
         }
     }
