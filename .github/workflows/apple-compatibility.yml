@@ -1,0 +1,36 @@
+name: Apple compatibility
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+concurrency:
+  group: apple-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: Build macOS 12+
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build
+        run: xcodebuild -project Vikey.xcodeproj -scheme Vikey -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
+
+  ios:
+    name: Build iOS 15+
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        working-directory: iOS
+        run: xcodegen generate
+      - name: Build
+        run: xcodebuild -project iOS/VikeyiOS.xcodeproj -scheme Vikey -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

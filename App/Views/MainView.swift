@@ -24,10 +24,12 @@ struct MainView: View {
     @ObservedObject private var updater = Updater.shared
 
     var body: some View {
-        // taller than the screen (a long list of excluded apps): the window stops at its edge (HostedWindow) and this scrolls (#51)
-        ViewThatFits(in: .vertical) {
-            page
-            ScrollView { page }
+        Group {
+            if #available(macOS 13.0, *) {
+                modernLayout
+            } else {
+                page
+            }
         }
         .onPreferenceChange(ContentHeightPreferenceKey.self) { newHeight in
             guard newHeight > 0, abs(newHeight - lastContentHeight) > 1 else { return }
@@ -47,32 +49,49 @@ struct MainView: View {
         }
     }
 
+    /// The best-fitting scroll behavior is available on macOS 13 and later.
+    @available(macOS 13.0, *)
+    private var modernLayout: some View {
+        ViewThatFits(in: .vertical) {
+            page
+            ScrollView { page }
+        }
+    }
+
     private var page: some View {
         VStack(spacing: 0) {
             header
             tabBar
-            Form {
-                switch tab {
-                case "auto": Section { autoRows }
-                case "viet": Section { vietRows }
-                case "emoji": Section { emojiRows }
-                case "excluded": Section { excludedRows }
-                default:
-                    Section { hotkeyRows }
-                    Section { generalRows }
+            Group {
+                if #available(macOS 13.0, *) {
+                    settingsForm.formStyle(.grouped).scrollDisabled(true)
+                } else {
+                    settingsForm
                 }
             }
-            .formStyle(.grouped)
-            .scrollDisabled(true)
             .padding(.bottom, 8)
         }
-        .frame(maxWidth: 460)   // an always-shown scroller (System Settings) takes its width from the page, not past the window's edge
+        .frame(maxWidth: 460)
         .fixedSize(horizontal: false, vertical: true)
         .background(
             GeometryReader { geo in
                 Color.clear.preference(key: ContentHeightPreferenceKey.self, value: geo.size.height)
             }
         )
+    }
+
+    private var settingsForm: some View {
+        Form {
+            switch tab {
+            case "auto": Section { autoRows }
+            case "viet": Section { vietRows }
+            case "emoji": Section { emojiRows }
+            case "excluded": Section { excludedRows }
+            default:
+                Section { hotkeyRows }
+                Section { generalRows }
+            }
+        }
     }
 
     // MARK: tabs
@@ -111,13 +130,13 @@ struct MainView: View {
     // MARK: rows of each tab
 
     @ViewBuilder private var hotkeyRows: some View {
-                LabeledContent {
+                HStack {
+                    Tip("Phím chuyển Anh/Việt", "Bấm tổ hợp phím này để chuyển giữa tiếng Việt và tiếng Anh. Bấm vào ô để đặt phím khác.")
+                    Spacer()
                     HotkeyRecorder(raw: Binding(get: { hotkeyRaw }, set: { k in
                         guard emojiOn == 0 || !Hotkey.sameKeys(k, emojiKey) else { return }   // already the emoji picker's (only while it's on)
                         hotkeyRaw = k; Preferences.apply()
                     }))
-                } label: {
-                    Tip("Phím chuyển Anh/Việt", "Bấm tổ hợp phím này để chuyển giữa tiếng Việt và tiếng Anh. Bấm vào ô để đặt phím khác.")
                 }
                 Toggle(isOn: Binding(
                     get: { Hotkey(raw: hotkeyRaw).beep },
@@ -174,13 +193,13 @@ struct MainView: View {
                     Tip("Bảng emoji", "Bấm phím tắt để mở bảng emoji ở giữa màn hình. Tìm bằng tiếng Việt hoặc tiếng Anh, gõ Telex vẫn tìm được: \"ngựa\", \"horse\" đều ra 🐴. Enter để chèn, Esc để đóng.")
                 }
                 if emojiOn != 0 {
-                    LabeledContent {
+                    HStack {
+                        Tip("Phím mở bảng emoji", "Một phím kèm ⌃, ⌥ hoặc ⌘, ví dụ ⌃⌘E. Bấm vào ô để đặt phím khác.")
+                        Spacer()
                         HotkeyRecorder(raw: Binding(get: { emojiKey }, set: { k in
                             guard !Hotkey.sameKeys(k, hotkeyRaw) else { return }   // already the Vietnamese/English switch
                             emojiKey = k & ~0x8000; Preferences.apply()
                         }), allowModifiersOnly: false, autoStart: emojiKey == 0)
-                    } label: {
-                        Tip("Phím mở bảng emoji", "Một phím kèm ⌃, ⌥ hoặc ⌘, ví dụ ⌃⌘E. Bấm vào ô để đặt phím khác.")
                     }
                 }
     }
@@ -216,15 +235,16 @@ struct MainView: View {
     }
     @ViewBuilder private var generalRows: some View {
                 Toggle(isOn: Binding(get: { launchAtLogin }, set: { LaunchAtLogin.set($0); launchAtLogin = LaunchAtLogin.isEnabled })) {
-                    Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey mỗi khi bạn đăng nhập vào máy Mac.")
+                    Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey khi đăng nhập. Tính năng này cần macOS 13 trở lên.")
                 }
+                .disabled(!LaunchAtLogin.isSupported)
                 Toggle(isOn: Binding(get: { updater.automatic }, set: { updater.automatic = $0 })) {
                     Tip("Tự động cập nhật", "Mỗi ngày Vikey kiểm tra bản mới trên vikey.app, tự tải về và cài khi bạn thoát Vikey hoặc tắt máy.")
                 }
-                LabeledContent {
-                    Button("Gửi góp ý…") { Feedback.open() }
-                } label: {
+                HStack {
                     Tip("Góp ý", "Báo lỗi hoặc góp ý cho Vikey: mở trang vikey.app/feedback trong trình duyệt.")
+                    Spacer()
+                    Button("Gửi góp ý…") { Feedback.open() }
                 }
     }
 

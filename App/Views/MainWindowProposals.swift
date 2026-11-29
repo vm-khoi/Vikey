@@ -66,7 +66,7 @@ private func on(_ title: String, _ tip: String, _ v: Bool = true) -> some View {
 }
 
 @ViewBuilder private func switchRows() -> some View {
-    LabeledContent { HotkeyBox(text: "⌃⇧") } label: { Tip("Phím chuyển Anh/Việt", "") }
+    HStack { Tip("Phím chuyển Anh/Việt", ""); Spacer(); HotkeyBox(text: "⌃⇧") }
     on("Âm báo khi chuyển", "", false)
 }
 @ViewBuilder private func autoRows() -> some View {
@@ -83,12 +83,23 @@ private func on(_ title: String, _ tip: String, _ v: Bool = true) -> some View {
 }
 @ViewBuilder private func emojiRows() -> some View {
     on("Bảng emoji", "")
-    LabeledContent { HotkeyBox(text: "⌃⌘E") } label: { Tip("Phím mở bảng emoji", "") }
+    HStack { Tip("Phím mở bảng emoji", ""); Spacer(); HotkeyBox(text: "⌃⌘E") }
 }
 @ViewBuilder private func generalRows() -> some View {
     on("Mở Vikey khi đăng nhập", "")
     on("Tự động cập nhật", "")
-    LabeledContent { Button("Gửi góp ý…") {} } label: { Tip("Góp ý", "") }
+    HStack { Tip("Góp ý", ""); Spacer(); Button("Gửi góp ý…") {} }
+}
+
+
+private extension View {
+    @ViewBuilder func groupedFormForCompatibility() -> some View {
+        if #available(macOS 13.0, *) {
+            self.formStyle(.grouped).scrollDisabled(true)
+        } else {
+            self
+        }
+    }
 }
 
 // MARK: A — every section folds; a folded one says what's on
@@ -105,7 +116,7 @@ private struct ProposalA: View {
                 fold("emoji", "Bảng emoji", "⌃⌘E") { emojiRows() }
                 fold("general", "Chung", "Mở khi đăng nhập · tự cập nhật") { generalRows() }
             }
-            .formStyle(.grouped).scrollDisabled(true).padding(.bottom, 8)
+            .groupedFormForCompatibility().padding(.bottom, 8)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -227,7 +238,7 @@ private struct ProposalC: View {
             Header()
             Form {
                 Section {
-                    LabeledContent { HotkeyBox(text: "⌃⇧") } label: { Tip("Phím chuyển Anh/Việt", "") }
+                    HStack { Tip("Phím chuyển Anh/Việt", ""); Spacer(); HotkeyBox(text: "⌃⇧") }
                     on("Tự chuyển Anh/Việt", "")
                     Picker(selection: .constant(1)) { Text("hoà, thuý").tag(1); Text("hòa, thúy").tag(0) } label: { Tip("Đặt dấu", "") }
                     on("Bảng emoji  ⌃⌘E", "")

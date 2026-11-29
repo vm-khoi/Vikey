@@ -2,6 +2,10 @@ import AppKit
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var legacyStatusItem: NSStatusItem?
+    private var legacyPopover: NSPopover?
+    private var legacyLanguageObserver: NSObjectProtocol?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
         // before anything else: no event tap, no windows, no focus taken (it runs while others use the Mac)
@@ -15,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(true, forKey: OnboardingView.doneKey)
         }
         AppState.shared.startIfPossible()
+        if #unavailable(macOS 13.0) { installLegacyStatusItem() }
         _ = Updater.shared                     // starts Sparkle: daily update checks
         EmojiPicker.shared.install()
         CrashReporter.checkAtLaunch()          // after a crash: ask to send the report (never typed text)
@@ -49,6 +54,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// macOS 12 has no SwiftUI MenuBarExtra, so host the same menu content in an AppKit status-item popover.
+    @MainActor
+    private func installLegacyStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = item.button {
+            button.image = MenuBarIcon.image(vietnamese: AppState.shared.language == 1)
+            button.target = self
+            button.action = #selector(toggleLegacyPopover(_:))
+            button.toolTip = "Vikey"
+        }
+
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentSize = NSSize(width: 260, height: 300)
+        popover.contentViewController = NSHostingController(
+            rootView: MenuBarContent().environmentObject(AppState.shared)
+        )
+        legacyStatusItem = item
+        legacyPopover = popover
+
+        legacyLanguageObserver = NotificationCenter.default.addObserver(
+            forName: .VikeyLanguageDidChange, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.legacyStatusItem?.button?.image =
+                    MenuBarIcon.image(vietnamese: AppState.shared.language == 1)
+            }
+        }
+    }
+
+    @objc private func toggleLegacyPopover(_ sender: Any?) {
+        guard let button = legacyStatusItem?.button, let popover = legacyPopover else { return }
+        if popover.isShown {
+            popover.performClose(sender)
+        } else {
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        }
+    }
+
     /// Opening Vikey again while it runs (Finder, Spotlight, Dock) shows the main window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if AppState.shared.needsOnboarding { OnboardingWindow.show() } else { Windows.main.show() }
@@ -56,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let observer = legacyLanguageObserver { NotificationCenter.default.removeObserver(observer) }
         VikeyCore.flushTypingLog()
     }
 }
