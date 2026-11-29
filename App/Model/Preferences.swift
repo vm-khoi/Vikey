@@ -40,8 +40,21 @@ enum Preferences {
 }
 
 enum LaunchAtLogin {
-    static var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
+    static var isSupported: Bool {
+        if #available(macOS 13.0, *) { return true }
+        return false
+    }
+
+    static var isEnabled: Bool {
+        if #available(macOS 13.0, *) { return SMAppService.mainApp.status == .enabled }
+        return false
+    }
+
     static func set(_ on: Bool) {
+        guard #available(macOS 13.0, *) else {
+            NSLog("Vikey: launch at login requires macOS 13 or later")
+            return
+        }
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
