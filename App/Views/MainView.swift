@@ -64,11 +64,14 @@ struct MainView: View {
             tabBar
             Group {
                 if #available(macOS 13.0, *) {
-                    settingsForm.formStyle(.grouped).scrollDisabled(true)
+                    settingsForm.formStyle(.grouped)
                 } else {
                     settingsForm
                 }
             }
+            // Keep the main window compact on macOS 12 too; the Form scrolls internally
+            // instead of making the whole settings window as tall as every row.
+            .frame(height: 360)
             .padding(.bottom, 8)
         }
         .frame(maxWidth: 460)
