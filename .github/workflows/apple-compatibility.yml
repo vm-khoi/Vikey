@@ -21,11 +21,16 @@ jobs:
         run: xcodegen generate
       - name: Build Release app (macOS 12 deployment target)
         run: xcodebuild -project Vikey.xcodeproj -scheme Vikey -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
-      - name: Upload macOS 12 app bundle
+      - name: Package app bundle for Actions artifact
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p artifact
+          ditto build/Build/Products/Release/Vikey.app artifact/Vikey.app
+      - name: Upload macOS 12 ZIP
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: Vikey-macOS-12
-          path: build/Build/Products/Release/Vikey.app
+          path: artifact/
           if-no-files-found: error
           retention-days: 30
