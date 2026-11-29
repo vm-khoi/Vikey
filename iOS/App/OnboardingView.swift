@@ -37,7 +37,7 @@ struct OnboardingView: View {
                 .padding(.horizontal, 24).padding(.bottom, 12)
             }
         }
-        .onChange(of: phase) { _, p in if p == .active { added = KeyboardStatus.isAdded } }
+        .onChange(of: phase) { p in if p == .active { added = KeyboardStatus.isAdded } }
     }
 
     private var width: CGFloat { UIScreen.main.bounds.width }
@@ -89,8 +89,7 @@ struct OnboardingView: View {
             Text("Thử ngay").font(.largeTitle.bold())
             Text("Chạm vào ô bên dưới, giữ 🌐 để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\".")
                 .foregroundStyle(.secondary)
-            TextField("Gõ ở đây", text: $sample, axis: .vertical)
-                .lineLimit(3...6)
+            TextField("Gõ ở đây", text: $sample)
                 .padding(14)
                 .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.brand.opacity(0.3)))
