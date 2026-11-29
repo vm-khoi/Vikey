@@ -8,7 +8,7 @@ enum ReviewPrompt {
     /// Apple's in-app review sheet, which Apple may decide not to show (3 times a year at most).
     static func request() {
         guard let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene else { return }
-        AppStore.requestReview(in: scene)
+        SKStoreReviewController.requestReview(in: scene)
     }
     /// The App Store's "write a review" page: when Apple's sheet doesn't show.
     static let writeReviewURL = URL(string: "https://apps.apple.com/app/id6827958793?action=write-review")!
