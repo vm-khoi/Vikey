@@ -6,6 +6,7 @@ struct MenuBarContent: View {
     @AppStorage(PrefKey.hotkey) private var hotkeyRaw = Hotkey.defaultValue
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
         if state.needsOnboarding {
             Button("Cấp quyền cho Vikey…") { OnboardingWindow.show() }
             Divider()
@@ -44,6 +45,8 @@ struct MenuBarContent: View {
         Button("Giới thiệu Vikey") { AboutPanel.show() }
         Button("Thoát Vikey") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
+        }
+        .padding(.vertical, 8)
     }
 }
 
