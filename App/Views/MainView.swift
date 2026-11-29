@@ -24,21 +24,7 @@ struct MainView: View {
     @ObservedObject private var updater = Updater.shared
 
     var body: some View {
-        Group {
-            if #available(macOS 13.0, *) {
-                modernLayout
-            } else {
-                page
-            }
-        }
-        .onPreferenceChange(ContentHeightPreferenceKey.self) { newHeight in
-            guard newHeight > 0, abs(newHeight - lastContentHeight) > 1 else { return }
-            lastContentHeight = newHeight
-            DispatchQueue.main.async {
-                guard abs(newHeight - lastContentHeight) <= 1 else { return }
-                Windows.main.fitToContent(height: newHeight)
-            }
-        }
+        page
         .alert("Vikey chưa được phép đọc địa chỉ trang web", isPresented: $browserDenied) {
             Button("Mở Cài đặt hệ thống") {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
@@ -46,15 +32,6 @@ struct MainView: View {
             Button("Để sau", role: .cancel) {}
         } message: {
             Text("Vào Quyền riêng tư & Bảo mật › Tự động hoá, bật trình duyệt của bạn dưới Vikey, rồi bật lại tuỳ chọn này.")
-        }
-    }
-
-    /// The best-fitting scroll behavior is available on macOS 13 and later.
-    @available(macOS 13.0, *)
-    private var modernLayout: some View {
-        ViewThatFits(in: .vertical) {
-            page
-            ScrollView { page }
         }
     }
 
@@ -76,11 +53,6 @@ struct MainView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .top)
         .fixedSize(horizontal: false, vertical: true)
-        .background(
-            GeometryReader { geo in
-                Color.clear.preference(key: ContentHeightPreferenceKey.self, value: geo.size.height)
-            }
-        )
     }
 
     private var settingsForm: some View {
@@ -319,10 +291,3 @@ func flag(_ value: Binding<Int>) -> Binding<Bool> {
     Binding(get: { value.wrappedValue != 0 }, set: { value.wrappedValue = $0 ? 1 : 0; Preferences.apply() })
 }
 
-/// Reports the natural layout height of MainView's content to HostedWindow.
-private struct ContentHeightPreferenceKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
