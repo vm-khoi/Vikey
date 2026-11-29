@@ -69,10 +69,7 @@ struct MainView: View {
                     settingsForm
                 }
             }
-            // Keep the main window compact on macOS 12 too; the Form scrolls internally
-            // instead of making the whole settings window as tall as every row.
-            .frame(height: 360)
-            .padding(.bottom, 8)
+.padding(.bottom, 8)
         }
         .frame(maxWidth: 460)
         .fixedSize(horizontal: false, vertical: true)
