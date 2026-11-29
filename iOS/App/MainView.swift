@@ -118,6 +118,7 @@ struct MainView: View {
             .navigationBarHidden(true)
             .tint(Color.brand)   // one accent color (design/BRAND.md)
         }
+        .navigationViewStyle(StackNavigationViewStyle())
         .onChange(of: phase) { p in if p == .active { added = KeyboardStatus.isAdded; logText = KBLog.read() } }
         .onAppear { logText = KBLog.read() }
     }
