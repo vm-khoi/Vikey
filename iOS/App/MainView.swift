@@ -50,14 +50,22 @@ struct MainView: View {
                     }
                 }
                 Section("Thử bàn phím") {
-                    TextField("Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ", text: $sample)
-                        .onChange(of: sample) { t in
-                            #if DEBUG
-                            // simulator tests read what was typed from here
-                            let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("typed.txt")
-                            try? t.write(to: url, atomically: true, encoding: .utf8)
-                            #endif
+                    ZStack(alignment: .topLeading) {
+                        if sample.isEmpty {
+                            Text("Chạm vào đây, chọn Vikey bằng 🌐 rồi gõ")
+                                .foregroundColor(.secondary)
+                                .padding(.top, 8).padding(.leading, 5)
                         }
+                        TextEditor(text: $sample)
+                            .frame(minHeight: 56, maxHeight: 112)
+                            .onChange(of: sample) { t in
+                                #if DEBUG
+                                // simulator tests read what was typed from here
+                                let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("typed.txt")
+                                try? t.write(to: url, atomically: true, encoding: .utf8)
+                                #endif
+                            }
+                    }
                 }
                 Section("Tự chuyển") {
                     Toggle(isOn: $autoSwitch) { Tip("Tự chuyển Anh/Việt", "Gõ một từ tiếng Anh khi đang ở tiếng Việt (hoặc ngược lại), Vikey tự sửa từ đó và chuyển chế độ. Bấm xoá ngay sau đó để hoàn tác.") }
