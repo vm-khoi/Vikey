@@ -16,7 +16,7 @@ struct VikeyApp: App {
             .commands { appCommands }
         } else {
             // AppDelegate installs an equivalent NSStatusItem + popover on macOS 12.
-            WindowGroup { EmptyView() }
+            Settings { EmptyView() }
                 .commands { appCommands }
         }
     }
