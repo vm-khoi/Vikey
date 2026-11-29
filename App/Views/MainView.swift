@@ -69,7 +69,9 @@ struct MainView: View {
                     settingsForm
                 }
             }
-.padding(.bottom, 8)
+            // Keep the settings area compact; Form scrolls internally when a tab has more rows.
+            .frame(height: 220)
+            .padding(.bottom, 8)
         }
         .frame(maxWidth: 460)
         .fixedSize(horizontal: false, vertical: true)
