@@ -59,7 +59,7 @@ struct MainView: View {
     }
 
     private var page: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .center, spacing: 10) {
             header
             tabBar
             Group {
@@ -69,11 +69,12 @@ struct MainView: View {
                     settingsForm
                 }
             }
-            // Keep the settings area compact; Form scrolls internally when a tab has more rows.
-            .frame(height: 220)
-            .padding(.bottom, 8)
+            // A compact, internally scrolling settings area keeps the whole window short.
+            .frame(height: 170)
         }
-        .frame(maxWidth: 460)
+        .frame(maxWidth: 520, alignment: .top)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .top)
         .fixedSize(horizontal: false, vertical: true)
         .background(
             GeometryReader { geo in
@@ -126,7 +127,6 @@ struct MainView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(.top, 8)
     }
 
     // MARK: rows of each tab
@@ -287,9 +287,6 @@ struct MainView: View {
             .labelsHidden()
             .fixedSize()
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
     }
 
 }
