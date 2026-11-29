@@ -235,8 +235,9 @@ struct MainView: View {
     }
     @ViewBuilder private var generalRows: some View {
                 Toggle(isOn: Binding(get: { launchAtLogin }, set: { LaunchAtLogin.set($0); launchAtLogin = LaunchAtLogin.isEnabled })) {
-                    Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey mỗi khi bạn đăng nhập vào máy Mac.")
+                    Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey khi đăng nhập. Tính năng này cần macOS 13 trở lên.")
                 }
+                .disabled(!LaunchAtLogin.isSupported)
                 Toggle(isOn: Binding(get: { updater.automatic }, set: { updater.automatic = $0 })) {
                     Tip("Tự động cập nhật", "Mỗi ngày Vikey kiểm tra bản mới trên vikey.app, tự tải về và cài khi bạn thoát Vikey hoặc tắt máy.")
                 }
