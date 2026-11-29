@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(true, forKey: OnboardingView.doneKey)
         }
         AppState.shared.startIfPossible()
-        if #unavailable(macOS 13.0) { installLegacyStatusItem() }
+        installLegacyStatusItem()
         _ = Updater.shared                     // starts Sparkle: daily update checks
         EmojiPicker.shared.install()
         CrashReporter.checkAtLaunch()          // after a crash: ask to send the report (never typed text)
@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// macOS 12 has no SwiftUI MenuBarExtra, so host the same menu content in an AppKit status-item popover.
+    /// Host the menu content in an AppKit status-item popover on all supported macOS versions.
     @MainActor
     private func installLegacyStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)

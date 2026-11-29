@@ -102,16 +102,19 @@ private struct StatsGrid: View {
 
     var body: some View {
         let periods = [Self.sum(stats, days: 1), Self.sum(stats, days: 7), Self.sum(stats, days: 0)]
-        Grid(alignment: .trailing, horizontalSpacing: 28, verticalSpacing: 6) {
-            GridRow {
-                Text("")
-                Text("Hôm nay").bold(); Text("7 ngày").bold(); Text("Tất cả").bold()
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 16) {
+                Text("").frame(width: 220, alignment: .leading)
+                Text("Hôm nay").bold().frame(maxWidth: .infinity, alignment: .trailing)
+                Text("7 ngày").bold().frame(maxWidth: .infinity, alignment: .trailing)
+                Text("Tất cả").bold().frame(maxWidth: .infinity, alignment: .trailing)
             }
             ForEach(rows, id: \.0) { row in
-                GridRow {
-                    Text(row.0).gridColumnAlignment(.leading)
+                HStack(spacing: 16) {
+                    Text(row.0).frame(width: 220, alignment: .leading)
                     ForEach(0..<3, id: \.self) { i in
                         Text(value(row.1, periods[i])).monospacedDigit()
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
             }

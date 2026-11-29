@@ -3,28 +3,18 @@ import SwiftUI
 @main
 struct VikeyApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var state = AppState.shared
 
     var body: some Scene {
-        if #available(macOS 13.0, *) {
-            MenuBarExtra {
-                MenuBarContent()
-                    .environmentObject(state)
-            } label: {
-                Image(nsImage: MenuBarIcon.image(vietnamese: state.language == 1))
-            }
+        // The status-item popover is hosted by AppDelegate on every supported macOS version.
+        // Keeping a Settings scene gives the app a valid Scene without requiring macOS 13 MenuBarExtra.
+        Settings { EmptyView() }
             .commands { appCommands }
-        } else {
-            // AppDelegate installs an equivalent NSStatusItem + popover on macOS 12.
-            Settings { EmptyView() }
-                .commands { appCommands }
-        }
     }
 
     @CommandsBuilder
     private var appCommands: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("Giới thiệu về Vikey") { AboutPanel.show() }   // with the credits
+            Button("Giới thiệu về Vikey") { AboutPanel.show() }
             Button("Ghi nhận…") { Windows.acknowledgements.show() }
             Button("Kiểm tra cập nhật…") { Updater.shared.checkForUpdates() }
             Divider()
