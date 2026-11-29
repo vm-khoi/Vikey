@@ -89,10 +89,16 @@ struct OnboardingView: View {
             Text("Thử ngay").font(.largeTitle.bold())
             Text("Chạm vào ô bên dưới, giữ 🌐 để chọn Vikey, rồi gõ thử \"tooi ddi meeting nhes\".")
                 .foregroundStyle(.secondary)
-            TextField("Gõ ở đây", text: $sample)
-                .padding(14)
-                .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.brand.opacity(0.3)))
+            ZStack(alignment: .topLeading) {
+                if sample.isEmpty {
+                    Text("Gõ ở đây").foregroundColor(.secondary).padding(18)
+                }
+                TextEditor(text: $sample)
+                    .padding(8)
+                    .frame(minHeight: 90, maxHeight: 140)
+            }
+            .background(.background, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.brand.opacity(0.3)))
             Spacer(); Spacer()
         }
         .padding(.horizontal, 28).frame(width: width, alignment: .leading)
