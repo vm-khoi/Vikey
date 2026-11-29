@@ -1,4 +1,4 @@
-name: Apple compatibility
+name: Apple compatibility and release artifacts
 
 on:
   push:
@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   macos:
-    name: Build macOS 12+
+    name: Build macOS 12+ app
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
@@ -19,18 +19,41 @@ jobs:
         run: brew install xcodegen
       - name: Generate project
         run: xcodegen generate
-      - name: Build
-        run: xcodebuild -project Vikey.xcodeproj -scheme Vikey -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO build
+      - name: Build Release app
+        run: xcodebuild -project Vikey.xcodeproj -scheme Vikey -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package app
+        if: github.ref == 'refs/heads/main'
+        run: ditto -c -k --sequesterRsrc --keepParent build/Build/Products/Release/Vikey.app Vikey-macOS-12+.zip
+      - name: Upload macOS app
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vikey-macOS-12-app
+          path: Vikey-macOS-12+.zip
+          if-no-files-found: error
+          retention-days: 30
 
   ios:
-    name: Build iOS 15+
+    name: Build iOS 15+ IPA
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate project
         working-directory: iOS
-        run: xcodegen generate
-      - name: Build
-        run: xcodebuild -project iOS/VikeyiOS.xcodeproj -scheme Vikey -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        run: brew install xcodegen
+      - name: Build unsigned device app
+        run: xcodebuild -project iOS/VikeyiOS.xcodeproj -scheme Vikey -configuration Release -destination 'generic/platform=iOS' -derivedDataPath iOS/build CODE_SIGNING_ALLOWED=NO build
+      - name: Package unsigned IPA for SideStore
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p Payload
+          cp -R iOS/build/Build/Products/Release-iphoneos/Vikey.app Payload/
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload Vikey-iOS-15-unsigned.ipa
+      - name: Upload iOS IPA
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vikey-iOS-15-unsigned-IPA
+          path: Vikey-iOS-15-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
