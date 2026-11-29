@@ -5,6 +5,10 @@ on:
     branches: ["**"]
   pull_request:
 
+concurrency:
+  group: apple-compatibility-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   macos:
     name: Build macOS 12+
