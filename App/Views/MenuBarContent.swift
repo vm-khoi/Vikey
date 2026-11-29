@@ -29,8 +29,14 @@ struct MenuBarContent: View {
             }
         }
         Divider()
-        Button("Mở Vikey…") { Windows.main.show() }
-            .keyboardShortcut(",")
+        Button("Mở Vikey…") {
+            // Let the transient status-item popover finish dismissing before activating
+            // and presenting the separate settings window.
+            DispatchQueue.main.async {
+                Windows.main.show()
+            }
+        }
+        .keyboardShortcut(",")
         Divider()
         Button("Hướng dẫn…") { OnboardingWindow.show() }
         Button("Gửi góp ý…") { Feedback.open() }
