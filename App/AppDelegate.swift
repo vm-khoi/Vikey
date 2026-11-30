@@ -108,21 +108,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for item in menu.items where item.action != nil { item.target = self }
     }
 
-    @objc private func openMainWindow(_ sender: NSMenuItem) { Windows.main.show() }
+    @MainActor @objc private func openMainWindow(_ sender: NSMenuItem) { Windows.main.show() }
     @objc private func toggleAutoSwitch(_ sender: NSMenuItem) {
         let enabled = UserDefaults.standard.integer(forKey: PrefKey.autoSwitch) == 1
         UserDefaults.standard.set(enabled ? 0 : 1, forKey: PrefKey.autoSwitch)
         Preferences.apply()
         statusMenu?.update()
     }
-    @objc private func toggleAutoSwitchForFrontApp(_ sender: NSMenuItem) {
+    @MainActor @objc private func toggleAutoSwitchForFrontApp(_ sender: NSMenuItem) {
         guard let bundleID = frontmostAppBundleID else { return }
         if ExcludedApps.all.contains(bundleID) { ExcludedApps.remove(bundleID) } else { ExcludedApps.add(bundleID) }
         AppState.shared.frontAppChanged()
         statusMenu?.update()
     }
-    @objc private func openGuide(_ sender: NSMenuItem) { OnboardingWindow.show() }
-    @objc private func openAbout(_ sender: NSMenuItem) { AboutPanel.show() }
+    @MainActor @objc private func openGuide(_ sender: NSMenuItem) { OnboardingWindow.show() }
+    @MainActor @objc private func openAbout(_ sender: NSMenuItem) { AboutPanel.show() }
     @objc private func quit(_ sender: NSMenuItem) { NSApp.terminate(nil) }
     /// Opening Vikey again while it runs (Finder, Spotlight, Dock) shows the main window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
