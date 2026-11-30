@@ -2,8 +2,7 @@ name: macOS 12 compatibility and release artifact
 
 on:
   push:
-    branches: ["**"]
-  pull_request:
+    branches: [main]
 
 concurrency:
   group: macos-12-compatibility-${{ github.ref }}

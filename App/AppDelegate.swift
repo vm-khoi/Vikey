@@ -1,10 +1,12 @@
 import AppKit
 import SwiftUI
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var legacyStatusItem: NSStatusItem?
-    private var legacyPopover: NSPopover?
-    private var legacyLanguageObserver: NSObjectProtocol?
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private var statusItem: NSStatusItem?
+    private var statusMenu: NSMenu?
+    private var languageObserver: NSObjectProtocol?
+    private var frontmostAppBundleID: String?
+    private var frontmostAppName: String?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -19,7 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(true, forKey: OnboardingView.doneKey)
         }
         AppState.shared.startIfPossible()
-        installLegacyStatusItem()
+        rememberFrontmostApplication(NSWorkspace.shared.frontmostApplication)
+        installStatusMenu()
         _ = Updater.shared                     // starts Sparkle: daily update checks
         EmojiPicker.shared.install()
         CrashReporter.checkAtLaunch()          // after a crash: ask to send the report (never typed text)
@@ -41,7 +44,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let ws = NSWorkspace.shared.notificationCenter
         ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
             VikeyCore.frontmostAppChanged()
-            MainActor.assumeIsolated { AppState.shared.frontAppChanged() }   // queue: .main
+            MainActor.assumeIsolated {
+                self.rememberFrontmostApplication(NSWorkspace.shared.frontmostApplication)
+                AppState.shared.frontAppChanged()
+            }   // queue: .main
         }
         ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
             VikeyCore.activeSpaceChanged()
@@ -54,45 +60,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Host the menu content in an AppKit status-item popover on all supported macOS versions.
+    /// Install a native AppKit menu on the menu-bar status item.
     @MainActor
-    private func installLegacyStatusItem() {
+    private func installStatusMenu() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        if let button = item.button {
-            button.image = MenuBarIcon.image(vietnamese: AppState.shared.language == 1)
-            button.target = self
-            button.action = #selector(toggleLegacyPopover(_:))
-            button.toolTip = "Vikey"
-        }
-
-        let popover = NSPopover()
-        popover.behavior = .transient
-        popover.contentSize = NSSize(width: 260, height: 300)
-        popover.contentViewController = NSHostingController(
-            rootView: MenuBarContent().environmentObject(AppState.shared)
-        )
-        legacyStatusItem = item
-        legacyPopover = popover
-
-        legacyLanguageObserver = NotificationCenter.default.addObserver(
-            forName: .VikeyLanguageDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                self?.legacyStatusItem?.button?.image =
-                    MenuBarIcon.image(vietnamese: AppState.shared.language == 1)
-            }
+        item.button?.image = MenuBarIcon.image(vietnamese: AppState.shared.language == 1)
+        item.button?.toolTip = "Vikey"
+        let menu = NSMenu()
+        menu.delegate = self
+        menu.autoenablesItems = false
+        item.menu = menu
+        statusItem = item
+        statusMenu = menu
+        languageObserver = NotificationCenter.default.addObserver(forName: .VikeyLanguageDidChange, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.statusItem?.button?.image = MenuBarIcon.image(vietnamese: AppState.shared.language == 1) }
         }
     }
 
-    @objc private func toggleLegacyPopover(_ sender: Any?) {
-        guard let button = legacyStatusItem?.button, let popover = legacyPopover else { return }
-        if popover.isShown {
-            popover.performClose(sender)
-        } else {
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        }
+    private func rememberFrontmostApplication(_ app: NSRunningApplication?) {
+        guard let app, app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+        frontmostAppBundleID = app.bundleIdentifier
+        frontmostAppName = app.localizedName ?? app.bundleIdentifier
     }
 
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let language = AppState.shared.language == 1 ? "Tiếng Việt" : "English"
+        let languageItem = NSMenuItem(title: language, action: nil, keyEquivalent: "")
+        languageItem.isEnabled = false
+        menu.addItem(languageItem)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Mở Vikey", action: #selector(openMainWindow(_:)), keyEquivalent: ""))
+        let enabled = UserDefaults.standard.integer(forKey: PrefKey.autoSwitch) == 1
+        let autoItem = NSMenuItem(title: "Tự chuyển Anh/Việt", action: #selector(toggleAutoSwitch(_:)), keyEquivalent: "")
+        autoItem.target = self
+        autoItem.state = enabled ? .on : .off
+        menu.addItem(autoItem)
+        let appItem = NSMenuItem(title: "Tự chuyển ở \(frontmostAppName ?? "ứng dụng này")", action: #selector(toggleAutoSwitchForFrontApp(_:)), keyEquivalent: "")
+        appItem.target = self
+        if let bundleID = frontmostAppBundleID { appItem.state = ExcludedApps.all.contains(bundleID) ? .off : .on }
+        else { appItem.isEnabled = false }
+        menu.addItem(appItem)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Hướng dẫn", action: #selector(openGuide(_:)), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Giới thiệu", action: #selector(openAbout(_:)), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Thoát", action: #selector(quit(_:)), keyEquivalent: ""))
+        for item in menu.items where item.action != nil { item.target = self }
+    }
+
+    @objc private func openMainWindow(_ sender: NSMenuItem) { Windows.main.show() }
+    @objc private func toggleAutoSwitch(_ sender: NSMenuItem) {
+        let enabled = UserDefaults.standard.integer(forKey: PrefKey.autoSwitch) == 1
+        UserDefaults.standard.set(enabled ? 0 : 1, forKey: PrefKey.autoSwitch)
+        Preferences.apply()
+        statusMenu?.update()
+    }
+    @objc private func toggleAutoSwitchForFrontApp(_ sender: NSMenuItem) {
+        guard let bundleID = frontmostAppBundleID else { return }
+        if ExcludedApps.all.contains(bundleID) { ExcludedApps.remove(bundleID) } else { ExcludedApps.add(bundleID) }
+        AppState.shared.frontAppChanged()
+        statusMenu?.update()
+    }
+    @objc private func openGuide(_ sender: NSMenuItem) { OnboardingWindow.show() }
+    @objc private func openAbout(_ sender: NSMenuItem) { AboutPanel.show() }
+    @objc private func quit(_ sender: NSMenuItem) { NSApp.terminate(nil) }
     /// Opening Vikey again while it runs (Finder, Spotlight, Dock) shows the main window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if AppState.shared.needsOnboarding { OnboardingWindow.show() } else { Windows.main.show() }
@@ -100,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if let observer = legacyLanguageObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = languageObserver { NotificationCenter.default.removeObserver(observer) }
         VikeyCore.flushTypingLog()
     }
 }

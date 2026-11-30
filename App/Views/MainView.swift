@@ -25,7 +25,6 @@ struct MainView: View {
 
     var body: some View {
         page
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         .alert("Vikey chưa được phép đọc địa chỉ trang web", isPresented: $browserDenied) {
             Button("Mở Cài đặt hệ thống") {
                 NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!)
@@ -47,8 +46,7 @@ struct MainView: View {
                     settingsForm
                 }
             }
-            // A compact, internally scrolling settings area keeps the whole window short.
-            .frame(height: 170)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: 520, alignment: .top)
         .padding(16)
