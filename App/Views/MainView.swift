@@ -20,7 +20,6 @@ struct MainView: View {
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var browserDenied = false
     @State private var excluded = ExcludedApps.all
-    @State private var lastContentHeight: CGFloat = 0
     @ObservedObject private var updater = Updater.shared
 
     var body: some View {
@@ -52,6 +51,12 @@ struct MainView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .top)
         .fixedSize(horizontal: false, vertical: true)
+        .onChange(of: tab) { _ in
+            // Let SwiftUI finish laying out the newly selected tab before measuring the window.
+            DispatchQueue.main.async {
+                Windows.main.fitToContent()
+            }
+        }
     }
 
     private var settingsForm: some View {
