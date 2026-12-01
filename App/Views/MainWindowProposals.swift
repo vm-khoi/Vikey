@@ -87,8 +87,6 @@ private func on(_ title: String, _ tip: String, _ v: Bool = true) -> some View {
 }
 @ViewBuilder private func generalRows() -> some View {
     on("Mở Vikey khi đăng nhập", "")
-    on("Tự động cập nhật", "")
-    HStack { Tip("Góp ý", ""); Spacer(); Button("Gửi góp ý…") {} }
 }
 
 
@@ -114,7 +112,7 @@ private struct ProposalA: View {
                 fold("auto", "Tự chuyển", "Bật · nhớ theo ứng dụng") { autoRows() }
                 fold("viet", "Gõ tiếng Việt", "hoà, thuý · chính tả · teencode") { vietRows() }
                 fold("emoji", "Bảng emoji", "⌃⌘E") { emojiRows() }
-                fold("general", "Chung", "Mở khi đăng nhập · tự cập nhật") { generalRows() }
+                fold("general", "Chung", "Mở khi đăng nhập") { generalRows() }
             }
             .groupedFormForCompatibility().padding(.bottom, 8)
         }
@@ -146,7 +144,7 @@ private struct ProposalA2: View {
                 fold("auto", "Tự chuyển", "Bật · nhớ theo ứng dụng") { autoRows() }
                 fold("viet", "Gõ tiếng Việt", "hoà, thuý · teencode") { vietRows() }
                 fold("emoji", "Bảng emoji", "⌃⌘E") { emojiRows() }
-                fold("general", "Chung", "Tự cập nhật") { generalRows() }
+                fold("general", "Chung", "") { generalRows() }
             }
             .formStyle(.grouped).scrollDisabled(true).padding(.bottom, 8)
         }

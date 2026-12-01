@@ -20,7 +20,6 @@ struct MainView: View {
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var browserDenied = false
     @State private var excluded = ExcludedApps.all
-    @ObservedObject private var updater = Updater.shared
 
     var body: some View {
         page
@@ -49,7 +48,7 @@ struct MainView: View {
         }
         .frame(maxWidth: 520, alignment: .top)
         .padding(16)
-        .frame(width: 552, height: 320, alignment: .top)
+        .frame(width: 552, height: 300, alignment: .top)
     }
 
     private var settingsForm: some View {
@@ -116,6 +115,7 @@ struct MainView: View {
                 }
     }
     @ViewBuilder private var autoRows: some View {
+        VStack(alignment: .leading, spacing: 10) {
                 Toggle(isOn: flag($autoSwitch)) {
                     Tip("Tự chuyển Anh/Việt", "Gõ một từ tiếng Anh khi đang ở tiếng Việt (hoặc ngược lại), Vikey tự sửa từ đó và chuyển chế độ. Bấm Xoá ngay sau đó để hoàn tác.")
                 }
@@ -130,6 +130,9 @@ struct MainView: View {
                     Tip("Nhớ theo trang web", "Trong Safari, Chrome, Edge, Brave, Arc, Vivaldi, Opera: nhớ tiếng Anh hay tiếng Việt cho từng trang web. Cần quyền đọc địa chỉ tab đang mở, chỉ dùng trên máy bạn.")
                 }
                 .disabled(smartSwitch == 0)
+        }
+        .toggleStyle(.checkbox)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
     @ViewBuilder private var vietRows: some View {
                 Picker(selection: Binding(get: { telexStyle }, set: { telexStyle = $0; Preferences.apply() })) {
@@ -205,18 +208,10 @@ struct MainView: View {
                 }
     }
     @ViewBuilder private var generalRows: some View {
-                Toggle(isOn: Binding(get: { launchAtLogin }, set: { LaunchAtLogin.set($0); launchAtLogin = LaunchAtLogin.isEnabled })) {
-                    Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey khi đăng nhập. Tính năng này cần macOS 13 trở lên.")
-                }
-                .disabled(!LaunchAtLogin.isSupported)
-                Toggle(isOn: Binding(get: { updater.automatic }, set: { updater.automatic = $0 })) {
-                    Tip("Tự động cập nhật", "Mỗi ngày Vikey kiểm tra bản mới trên vikey.app, tự tải về và cài khi bạn thoát Vikey hoặc tắt máy.")
-                }
-                HStack {
-                    Tip("Góp ý", "Báo lỗi hoặc góp ý cho Vikey: mở trang vikey.app/feedback trong trình duyệt.")
-                    Spacer()
-                    Button("Gửi góp ý…") { Feedback.open() }
-                }
+        Toggle(isOn: Binding(get: { launchAtLogin }, set: { LaunchAtLogin.set($0); launchAtLogin = LaunchAtLogin.isEnabled })) {
+            Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey khi đăng nhập. Tính năng này cần macOS 13 trở lên.")
+        }
+        .disabled(!LaunchAtLogin.isSupported)
     }
 
     /// Turning per-site memory on asks for the browser permission right away.
