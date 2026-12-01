@@ -33,10 +33,11 @@ final class HostedWindow<Content: View> {
                 w.titleVisibility = .hidden
                 w.titlebarAppearsTransparent = true
             }
-            // Unbounded proposal measures natural content width; works because current content-sized views
-            // (MainView at 460pt, AcknowledgementsView at 520pt) declare explicit fixed frame widths.
-            let measured = host.sizeThatFits(in: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
-            let targetWidth = size?.width ?? (measured.width > 0 ? measured.width : 460)
+            // Keep SwiftUI's width proposal bounded. MainView has an infinite outer max-width
+            // frame, so an unbounded proposal can produce an enormous window width.
+            let proposalWidth = size?.width ?? 552 // MainView's 520pt content limit + 32pt padding
+            let measured = host.sizeThatFits(in: NSSize(width: proposalWidth, height: CGFloat.greatestFiniteMagnitude))
+            let targetWidth = size?.width ?? (measured.width > 0 ? min(measured.width, proposalWidth) : proposalWidth)
             let fit = host.sizeThatFits(in: NSSize(width: targetWidth, height: CGFloat.greatestFiniteMagnitude))
             let initialSize = size ?? NSSize(width: targetWidth, height: fit.height > 0 ? fit.height : 460)
             w.setContentSize(initialSize)
@@ -61,8 +62,7 @@ final class HostedWindow<Content: View> {
             centered = true
             DispatchQueue.main.async { [size] in
                 if size == nil {
-                    let measured = host.sizeThatFits(in: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
-                    let targetWidth = measured.width > 0 ? measured.width : 460
+                    let targetWidth = size?.width ?? (w.contentLayoutRect.width > 0 ? w.contentLayoutRect.width : 552)
                     let fit = host.sizeThatFits(in: NSSize(width: targetWidth, height: CGFloat.greatestFiniteMagnitude))
                     let current = w.contentLayoutRect.size
                     if fit.width > 0, fit.height > 0, (abs(fit.width - current.width) > 1 || abs(fit.height - current.height) > 1) {
@@ -78,8 +78,8 @@ final class HostedWindow<Content: View> {
     /// After the content changed height (a card folded, tab switched): resize, keeping the top edge in place.
     func fitToContent(height: CGFloat? = nil) {
         guard let w = window, let host = self.host else { return }
-        let measured = host.sizeThatFits(in: NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude))
-        let targetWidth = size?.width ?? (measured.width > 0 ? measured.width : (w.contentLayoutRect.width > 0 ? w.contentLayoutRect.width : 460))
+        // Reuse the window's established width instead of asking an infinitely wide view to size itself.
+        let targetWidth = size?.width ?? (w.contentLayoutRect.width > 0 ? w.contentLayoutRect.width : 552)
         let h = height ?? host.sizeThatFits(in: NSSize(width: targetWidth, height: CGFloat.greatestFiniteMagnitude)).height
         guard h > 0, abs(h - w.contentLayoutRect.height) > 1 else { return }
         let content = NSRect(x: 0, y: 0, width: targetWidth, height: h)
