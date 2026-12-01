@@ -49,14 +49,7 @@ struct MainView: View {
         }
         .frame(maxWidth: 520, alignment: .top)
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .top)
-        .fixedSize(horizontal: false, vertical: true)
-        .onChange(of: tab) { _ in
-            // Let SwiftUI finish laying out the newly selected tab before measuring the window.
-            DispatchQueue.main.async {
-                Windows.main.fitToContent()
-            }
-        }
+        .frame(width: 552, height: 320, alignment: .top)
     }
 
     private var settingsForm: some View {
