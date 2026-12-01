@@ -46,6 +46,15 @@ final class HostedWindow<Content: View> {
         let first = window?.isVisible == false && !centered
         WindowFocus.bringForward()
         window?.makeKeyAndOrderFront(nil)
+        // The menu-bar app may still be completing its transition to a regular app when
+        // the first order-front request is made. Reassert activation after that turn.
+        if let w = window {
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+                w.orderFrontRegardless()
+                w.makeKey()
+            }
+        }
         if first, let w = window, let host = self.host {
             // SwiftUI settles the content size after the window is on screen; measure and center again then
             // (Tony: the main window still opened off-center)
