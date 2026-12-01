@@ -10,7 +10,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private weak var frontAppMenuItem: NSMenuItem?
     private var frontmostAppBundleID: String?
     private var frontmostAppName: String?
-    private var shouldOpenMainWindowAfterMenuCloses = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
@@ -54,6 +53,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 // already be Vikey when its own window activates, which would leave the old
                 // app name stuck in the menu.
                 let activatedApp = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                    ?? notification.object as? NSRunningApplication
+                    ?? NSWorkspace.shared.frontmostApplication
                 self.rememberFrontmostApplication(activatedApp)
                 self.refreshFrontAppMenuItem()
                 AppState.shared.frontAppChanged()
@@ -99,6 +100,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @MainActor
     func menuNeedsUpdate(_ menu: NSMenu) {
+        // The status-item menu can be opened without activating Vikey. Refresh here as well
+        // as on workspace notifications so the label always reflects the app the user was
+        // working in immediately before opening the menu.
+        rememberFrontmostApplication(NSWorkspace.shared.frontmostApplication)
         menu.removeAllItems()
         let languageItem = NSMenuItem(title: currentLanguageTitle, action: nil, keyEquivalent: "")
         languageItem.isEnabled = false
@@ -123,19 +128,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for item in menu.items where item.action != nil { item.target = self }
     }
 
-    @MainActor
-    func menuDidClose(_ menu: NSMenu) {
-        guard shouldOpenMainWindowAfterMenuCloses else { return }
-        shouldOpenMainWindowAfterMenuCloses = false
-        // Changing the activation policy while AppKit is tracking a status menu can tear down
-        // the menu-bar app. Wait until the menu has fully closed and its event has returned.
-        DispatchQueue.main.async {
+    @MainActor @objc private func openMainWindow(_ sender: NSMenuItem) {
+        // A short delay lets AppKit finish the status-menu tracking loop before changing
+        // Vikey's activation policy and presenting a normal application window.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             Task { @MainActor in Windows.main.show() }
         }
-    }
-
-    @MainActor @objc private func openMainWindow(_ sender: NSMenuItem) {
-        shouldOpenMainWindowAfterMenuCloses = true
     }
     @objc private func toggleAutoSwitch(_ sender: NSMenuItem) {
         let enabled = UserDefaults.standard.integer(forKey: PrefKey.autoSwitch) == 1
