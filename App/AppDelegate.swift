@@ -123,7 +123,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Hướng dẫn", action: #selector(openGuide(_:)), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Giới thiệu", action: #selector(openAbout(_:)), keyEquivalent: ""))
-        menu.addItem(NSMenuItem(title: "Thoát", action: #selector(quit(_:)), keyEquivalent: ""))
+        let quitItem = NSMenuItem(title: "Thoát", action: #selector(quit(_:)), keyEquivalent: "q")
+        quitItem.keyEquivalentModifierMask = .command
+        menu.addItem(quitItem)
         for item in menu.items where item.action != nil { item.target = self }
     }
 
@@ -148,7 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @MainActor @objc private func openGuide(_ sender: NSMenuItem) { OnboardingWindow.show() }
     @MainActor @objc private func openAbout(_ sender: NSMenuItem) { AboutPanel.show() }
-    @objc private func quit(_ sender: NSMenuItem) { NSApp.terminate(nil) }
+    @MainActor @objc private func quit(_ sender: NSMenuItem) { QuitPrompt.show() }
     /// Opening Vikey again while it runs (Finder, Spotlight, Dock) shows the main window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if AppState.shared.needsOnboarding { OnboardingWindow.show() } else { Windows.main.show() }

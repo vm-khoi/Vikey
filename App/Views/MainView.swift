@@ -34,21 +34,25 @@ struct MainView: View {
     }
 
     private var page: some View {
-        VStack(alignment: .center, spacing: 10) {
+        VStack(alignment: .center, spacing: 0) {
             header
-            tabBar
-            Group {
-                if #available(macOS 13.0, *) {
-                    settingsForm.formStyle(.grouped)
-                } else {
-                    settingsForm
+            Spacer(minLength: 0)
+            VStack(spacing: 10) {
+                tabBar
+                Group {
+                    if #available(macOS 13.0, *) {
+                        settingsForm.formStyle(.grouped)
+                    } else {
+                        settingsForm
+                    }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
-            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: 520, alignment: .top)
+        .frame(maxWidth: 520, alignment: .center)
         .padding(16)
-        .frame(width: 552, height: 300, alignment: .top)
+        .frame(width: 552, height: 280, alignment: .center)
     }
 
     private var settingsForm: some View {

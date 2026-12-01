@@ -15,13 +15,46 @@ struct VikeyApp: App {
     private var appCommands: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("Giới thiệu về Vikey") { AboutPanel.show() }
-            Button("Ghi nhận…") { Windows.acknowledgements.show() }
+            Button("Ghi nhận") { Windows.acknowledgements.show() }
             Divider()
             DebugMenu()
         }
         CommandGroup(replacing: .appSettings) {
             Button("Mở Vikey…") { Windows.main.show() }
                 .keyboardShortcut(",")
+        }
+        CommandGroup(replacing: .appTermination) {
+            Button("Thoát Vikey…") { QuitPrompt.show() }
+                .keyboardShortcut("q")
+        }
+    }
+}
+
+
+/// Cmd-Q asks whether to close the current window or quit the menu-bar app entirely.
+@MainActor
+enum QuitPrompt {
+    static func show() {
+        let windowToClose = NSApp.keyWindow ?? NSApp.mainWindow
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = "Bạn muốn đóng cửa sổ hay thoát Vikey?"
+        alert.informativeText = "Đóng cửa sổ sẽ giữ Vikey chạy trên thanh menu."
+        alert.addButton(withTitle: "Đóng cửa sổ")
+        alert.addButton(withTitle: "Thoát Vikey")
+        alert.addButton(withTitle: "Huỷ")
+
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            if let windowToClose {
+                windowToClose.close()
+            } else {
+                Windows.main.close()
+            }
+        case .alertSecondButtonReturn:
+            NSApp.terminate(nil)
+        default:
+            break
         }
     }
 }
