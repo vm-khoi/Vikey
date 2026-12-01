@@ -23,6 +23,8 @@ jobs:
         run: brew install xcodegen
       - name: Generate project
         run: xcodegen generate
+      - name: Clear stale Sparkle binary package cache
+        run: rm -rf ~/Library/Caches/org.swift.swiftpm/artifacts/https___github_com_sparkle_project_Sparkle_releases_download_2_10_1_Sparkle_for_Swift_Package_Manager_zip
       - name: Build Release app (macOS 12 deployment target)
         run: xcodebuild -project Vikey.xcodeproj -scheme Vikey -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
       - name: Package app bundle for Actions artifact
