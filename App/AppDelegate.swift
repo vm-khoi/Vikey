@@ -5,6 +5,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var statusMenu: NSMenu?
     private var languageObserver: NSObjectProtocol?
+    private var activationObserver: NSObjectProtocol?
+    private weak var languageMenuItem: NSMenuItem?
+    private weak var frontAppMenuItem: NSMenuItem?
     private var frontmostAppBundleID: String?
     private var frontmostAppName: String?
 
@@ -42,10 +45,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         let ws = NSWorkspace.shared.notificationCenter
-        ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { _ in
+        activationObserver = ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
             VikeyCore.frontmostAppChanged()
             MainActor.assumeIsolated {
+                guard let self else { return }
                 self.rememberFrontmostApplication(NSWorkspace.shared.frontmostApplication)
+                self.refreshFrontAppMenuItem()
                 AppState.shared.frontAppChanged()
             }   // queue: .main
         }
@@ -73,7 +78,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
         statusMenu = menu
         languageObserver = NotificationCenter.default.addObserver(forName: .VikeyLanguageDidChange, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.statusItem?.button?.image = MenuBarIcon.image(vietnamese: AppState.shared.language == 1) }
+            Task { @MainActor in
+                guard let self else { return }
+                self.statusItem?.button?.image = MenuBarIcon.image(vietnamese: AppState.shared.language == 1)
+                self.refreshLanguageMenuItem()
+            }
         }
     }
 
@@ -83,11 +92,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         frontmostAppName = app.localizedName ?? app.bundleIdentifier
     }
 
+    @MainActor
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let language = AppState.shared.language == 1 ? "Tiếng Việt" : "English"
-        let languageItem = NSMenuItem(title: language, action: nil, keyEquivalent: "")
+        let languageItem = NSMenuItem(title: currentLanguageTitle, action: nil, keyEquivalent: "")
         languageItem.isEnabled = false
+        languageMenuItem = languageItem
         menu.addItem(languageItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Mở Vikey", action: #selector(openMainWindow(_:)), keyEquivalent: ""))
@@ -96,11 +106,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         autoItem.target = self
         autoItem.state = enabled ? .on : .off
         menu.addItem(autoItem)
-        let appItem = NSMenuItem(title: "Tự chuyển ở \(frontmostAppName ?? "ứng dụng này")", action: #selector(toggleAutoSwitchForFrontApp(_:)), keyEquivalent: "")
+        let appItem = NSMenuItem(title: "", action: #selector(toggleAutoSwitchForFrontApp(_:)), keyEquivalent: "")
         appItem.target = self
-        if let bundleID = frontmostAppBundleID { appItem.state = ExcludedApps.all.contains(bundleID) ? .off : .on }
-        else { appItem.isEnabled = false }
+        frontAppMenuItem = appItem
         menu.addItem(appItem)
+        refreshFrontAppMenuItem()
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Hướng dẫn", action: #selector(openGuide(_:)), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Giới thiệu", action: #selector(openAbout(_:)), keyEquivalent: ""))
@@ -108,7 +118,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for item in menu.items where item.action != nil { item.target = self }
     }
 
-    @MainActor @objc private func openMainWindow(_ sender: NSMenuItem) { Windows.main.show() }
+    @MainActor @objc private func openMainWindow(_ sender: NSMenuItem) {
+        // Let AppKit finish dismissing the tracking menu before activating Vikey and showing its window.
+        DispatchQueue.main.async { Windows.main.show() }
+    }
     @objc private func toggleAutoSwitch(_ sender: NSMenuItem) {
         let enabled = UserDefaults.standard.integer(forKey: PrefKey.autoSwitch) == 1
         UserDefaults.standard.set(enabled ? 0 : 1, forKey: PrefKey.autoSwitch)
@@ -119,7 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let bundleID = frontmostAppBundleID else { return }
         if ExcludedApps.all.contains(bundleID) { ExcludedApps.remove(bundleID) } else { ExcludedApps.add(bundleID) }
         AppState.shared.frontAppChanged()
-        statusMenu?.update()
+        refreshFrontAppMenuItem()
     }
     @MainActor @objc private func openGuide(_ sender: NSMenuItem) { OnboardingWindow.show() }
     @MainActor @objc private func openAbout(_ sender: NSMenuItem) { AboutPanel.show() }
@@ -130,8 +143,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return false
     }
 
+    @MainActor
+    private var currentLanguageTitle: String {
+        AppState.shared.language == 1 ? "Tiếng Việt" : "English"
+    }
+
+    @MainActor
+    private func refreshLanguageMenuItem() {
+        languageMenuItem?.title = currentLanguageTitle
+    }
+
+    @MainActor
+    private func refreshFrontAppMenuItem() {
+        guard let item = frontAppMenuItem else { return }
+        item.title = "Tự chuyển ở \(frontmostAppName ?? "ứng dụng này")"
+        if let bundleID = frontmostAppBundleID {
+            item.isEnabled = true
+            item.state = ExcludedApps.all.contains(bundleID) ? .off : .on
+        } else {
+            item.isEnabled = false
+        }
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         if let observer = languageObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         VikeyCore.flushTypingLog()
     }
 }
