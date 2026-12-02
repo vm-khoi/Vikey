@@ -17,15 +17,20 @@ struct VikeyApp: App {
             Button("Giới thiệu về Vikey") { AboutPanel.show() }
             Button("Ghi nhận") { Windows.acknowledgements.show() }
             Divider()
-            DebugMenu()
         }
         CommandGroup(replacing: .appSettings) {
             Button("Mở Vikey…") { Windows.main.show() }
                 .keyboardShortcut(",")
         }
         CommandGroup(replacing: .appTermination) {
-            Button("Thoát Vikey…") { QuitPrompt.show() }
-                .keyboardShortcut("q")
+            Button("Thoát") {
+                if NSApp.currentEvent?.type == .keyDown && NSApp.currentEvent?.modifierFlags.contains(.command) == true {
+                    QuitPrompt.show()
+                } else {
+                    NSApp.terminate(nil)
+                }
+            }
+            .keyboardShortcut("q")
         }
     }
 }

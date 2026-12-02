@@ -13,8 +13,6 @@ enum PrefKey {
     static let smartSwitchPerSite = "SmartSwitchPerSite"
     static let autoSwitch = "AutoSwitchByTyping"
     static let pauseAfterManual = "PauseAutoAfterManual"
-    static let typingLogKeys = "TypingLogKeys"
-    static let typingLogEnabled = "TypingLogEnabled"
     static let hotkey = "SwitchKeyStatus"
     static let teencode = "Teencode"
     static let telexStyle = "TelexStyle"   // D56: 0 Telex, 1 Simple Telex 1, 2 Simple Telex 2
@@ -24,12 +22,23 @@ enum PrefKey {
 
 /// Defaults every setting starts with (registered so @AppStorage and the core agree).
 enum Preferences {
+    /// Remove the retired debug typing log and its persisted settings from older versions.
+    static func removeLegacyTypingLogData() {
+        let defaults = UserDefaults.standard
+        ["TypingLogKeys", "TypingLogEnabled", "TypingLogStats"].forEach { defaults.removeObject(forKey: $0) }
+        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return }
+        let directory = support.appendingPathComponent("Vikey", isDirectory: true)
+        for name in ["typing-log.jsonl", "typing-log.1.jsonl"] {
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(name))
+        }
+    }
+
     static func register() {
         UserDefaults.standard.register(defaults: [
             PrefKey.spelling: 1, PrefKey.restoreIfInvalid: 1, PrefKey.modernOrthography: 1,
             PrefKey.useMacro: 1, PrefKey.macroInEnglish: 1, PrefKey.autoCapsMacro: 0,
             PrefKey.smartSwitch: 1, PrefKey.smartSwitchPerSite: false, PrefKey.autoSwitch: 1, PrefKey.pauseAfterManual: 1,
-            PrefKey.typingLogKeys: 1, PrefKey.typingLogEnabled: 0, PrefKey.hotkey: Hotkey.defaultValue,
+            PrefKey.hotkey: Hotkey.defaultValue,
             PrefKey.teencode: 1, PrefKey.telexStyle: 0, PrefKey.mainTab: "general",
             PrefKey.excludedApps: ExcludedApps.defaults,
         ])
@@ -40,25 +49,32 @@ enum Preferences {
 }
 
 enum LaunchAtLogin {
-    static var isSupported: Bool {
-        if #available(macOS 13.0, *) { return true }
-        return false
-    }
+    private static let legacyHelperIdentifier = "com.devuap.vikey.loginhelper"
+    private static let legacyEnabledKey = "LaunchAtLoginLegacyEnabled"
+
+    static var isSupported: Bool { true }
 
     static var isEnabled: Bool {
-        if #available(macOS 13.0, *) { return SMAppService.mainApp.status == .enabled }
-        return false
+        if #available(macOS 13.0, *) {
+            return SMAppService.mainApp.status == .enabled
+        }
+        return UserDefaults.standard.bool(forKey: legacyEnabledKey)
     }
 
     static func set(_ on: Bool) {
-        guard #available(macOS 13.0, *) else {
-            NSLog("Vikey: launch at login requires macOS 13 or later")
-            return
-        }
-        do {
-            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
-        } catch {
-            NSLog("Vikey: launch at login change failed: \(error)")
+        if #available(macOS 13.0, *) {
+            do {
+                if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            } catch {
+                NSLog("Vikey: launch at login change failed: \\(error)")
+            }
+        } else {
+            let changed = SMLoginItemSetEnabled(legacyHelperIdentifier as CFString, on)
+            if changed {
+                UserDefaults.standard.set(on, forKey: legacyEnabledKey)
+            } else {
+                NSLog("Vikey: legacy launch at login change failed")
+            }
         }
     }
 }

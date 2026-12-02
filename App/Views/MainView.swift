@@ -34,25 +34,23 @@ struct MainView: View {
     }
 
     private var page: some View {
-        VStack(alignment: .center, spacing: 0) {
+        VStack(alignment: .center, spacing: 10) {
             header
+            tabBar
             Spacer(minLength: 0)
-            VStack(spacing: 10) {
-                tabBar
-                Group {
-                    if #available(macOS 13.0, *) {
-                        settingsForm.formStyle(.grouped)
-                    } else {
-                        settingsForm
-                    }
+            Group {
+                if #available(macOS 13.0, *) {
+                    settingsForm.formStyle(.grouped)
+                } else {
+                    settingsForm
                 }
-                .fixedSize(horizontal: false, vertical: true)
             }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: 520, alignment: .center)
+        .frame(maxWidth: 520, alignment: .top)
         .padding(16)
-        .frame(width: 552, height: 280, alignment: .center)
+        .frame(width: 552, height: 250, alignment: .top)
     }
 
     private var settingsForm: some View {
@@ -213,7 +211,7 @@ struct MainView: View {
     }
     @ViewBuilder private var generalRows: some View {
         Toggle(isOn: Binding(get: { launchAtLogin }, set: { LaunchAtLogin.set($0); launchAtLogin = LaunchAtLogin.isEnabled })) {
-            Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey khi đăng nhập. Tính năng này cần macOS 13 trở lên.")
+            Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey khi bạn đăng nhập vào máy Mac. Hỗ trợ macOS 12 trở lên.")
         }
         .disabled(!LaunchAtLogin.isSupported)
     }

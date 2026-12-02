@@ -15,6 +15,7 @@ final class AppState: ObservableObject {
     func frontAppChanged() { frontAppTick &+= 1 }
 
     private var permissionTimer: Timer?
+    private var isSleeping = false
 
     private init() {
         NotificationCenter.default.addObserver(forName: .VikeyLanguageDidChange, object: nil, queue: .main) { [weak self] _ in

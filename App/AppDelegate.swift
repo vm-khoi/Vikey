@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let dir = UserDefaults.standard.string(forKey: "renderMainWindow") { MainWindowProposals.run(dir: dir); return }
         if UserDefaults.standard.bool(forKey: "crashSelfTest") { fatalError("Vikey crash self-test") }   // -crashSelfTest YES
         #endif
+        Preferences.removeLegacyTypingLogData()
         Migration.fromOpenKeyIfNeeded()
         // people who already use Vikey (permission granted) don't get the first-run guide on update
         if UserDefaults.standard.object(forKey: OnboardingView.doneKey) == nil && VikeyCore.isAccessibilityTrusted() {
@@ -26,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AppState.shared.startIfPossible()
         rememberFrontmostApplication(NSWorkspace.shared.frontmostApplication)
         installStatusMenu()
+        DispatchQueue.main.async { [weak self] in self?.removeFullScreenMenuItems() }
         EmojiPicker.shared.install()
         CrashReporter.checkAtLaunch()          // after a crash: ask to send the report (never typed text)
         if UserDefaults.standard.bool(forKey: "showOnboarding") { OnboardingWindow.show() }   // -showOnboarding YES (screenshots)
@@ -63,10 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             VikeyCore.activeSpaceChanged()
         }
         ws.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
-            VikeyCore.stop()
+            MainActor.assumeIsolated { AppState.shared.suspendForSleep() }   // queue: .main
         }
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
-            MainActor.assumeIsolated { AppState.shared.startIfPossible() }   // queue: .main
+            MainActor.assumeIsolated { AppState.shared.resumeAfterSleep() }   // queue: .main
         }
     }
 
@@ -123,8 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Hướng dẫn", action: #selector(openGuide(_:)), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Giới thiệu", action: #selector(openAbout(_:)), keyEquivalent: ""))
-        let quitItem = NSMenuItem(title: "Thoát", action: #selector(quit(_:)), keyEquivalent: "q")
-        quitItem.keyEquivalentModifierMask = .command
+        let quitItem = NSMenuItem(title: "Thoát", action: #selector(quit(_:)), keyEquivalent: "")
         menu.addItem(quitItem)
         for item in menu.items where item.action != nil { item.target = self }
     }
@@ -150,7 +151,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @MainActor @objc private func openGuide(_ sender: NSMenuItem) { OnboardingWindow.show() }
     @MainActor @objc private func openAbout(_ sender: NSMenuItem) { AboutPanel.show() }
-    @MainActor @objc private func quit(_ sender: NSMenuItem) { QuitPrompt.show() }
+    @MainActor @objc private func quit(_ sender: NSMenuItem) { NSApp.terminate(nil) }
+    /// Remove the standard macOS full-screen command and its Fn-F shortcut.
+    private func removeFullScreenMenuItems() {
+        guard let mainMenu = NSApp.mainMenu else { return }
+        let fullScreenAction = #selector(NSWindow.toggleFullScreen(_:))
+        for topItem in mainMenu.items {
+            guard let submenu = topItem.submenu else { continue }
+            let items = submenu.items.filter {
+                $0.action == fullScreenAction ||
+                ($0.keyEquivalent.lowercased() == "f" && $0.keyEquivalentModifierMask.contains(.function))
+            }
+            for item in items { submenu.removeItem(item) }
+        }
+    }
+
     /// Opening Vikey again while it runs (Finder, Spotlight, Dock) shows the main window.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if AppState.shared.needsOnboarding { OnboardingWindow.show() } else { Windows.main.show() }
@@ -182,6 +197,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         if let observer = languageObserver { NotificationCenter.default.removeObserver(observer) }
         if let observer = activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
-        VikeyCore.flushTypingLog()
     }
 }

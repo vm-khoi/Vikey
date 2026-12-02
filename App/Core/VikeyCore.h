@@ -14,9 +14,6 @@ extern NSNotificationName const VikeyLanguageDidChangeNotification;
 
 /// Vikey needs Accessibility permission to read and rewrite keystrokes.
 + (BOOL)isAccessibilityTrusted;
-/// Asks macOS for Accessibility permission (shows the system prompt the first time).
-+ (void)requestAccessibility;
-
 /// Starts the event tap. Returns NO if macOS refused (permission missing).
 + (BOOL)start;
 + (void)stop;
@@ -56,14 +53,6 @@ extern NSNotificationName const VikeyLanguageDidChangeNotification;
 + (void)resetTyping;
 /// Types text into the focused app.
 + (void)insertText:(NSString *)text;
-
-/// Typing log.
-+ (NSString *)typingLogPath;
-+ (NSDictionary<NSString *, NSDictionary<NSString *, NSNumber *> *> *)typingLogStats;
-+ (void)flushTypingLog;
-/// Flushes, then calls done on the main thread once the log file has everything (and any clear has run).
-+ (void)flushTypingLogThen:(void (^)(void))done;
-+ (void)clearTypingLog;
 
 @end
 

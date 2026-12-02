@@ -3,7 +3,7 @@
 //  Vikey
 //
 //  The keyboard core: the event tap callback that feeds the Telex engine, smart switch per
-//  app/website, auto switch by typing, and the typing log.
+//  app/website, and auto switch by typing.
 //  Based on OpenKey by Tuyen Mai (GPL-3.0).
 //
 #import <Cocoa/Cocoa.h>
@@ -136,15 +136,6 @@ extern "C" {
     static AutoFixUndo _autoFixUndo = {};
 
     static bool UndoAutoFixWithBackspace();
-    static void TLUndo();
-    int vTypingLogKeys = 1;                     // record the keys of each word in the typing log
-    int vTypingLogEnabled = 0;                  // the typing log is a debug feature: off unless turned on
-    static NSString* _tlApp = @"";              // bundle id of the app being typed in, for the log
-    void TLFlush();
-    void TLEndWord(NSString* reason);
-    static void TLContext(int to);
-    static void TLAuto(NSString* rule, int to);
-    void TLManual(NSString* via, int to);
 
     // words typed just before the current one in English mode, most recent first (look-back)
     static Uint32 _enPrevKeys[2][MAX_BUFF];
@@ -391,8 +382,6 @@ extern "C" {
         vAutoSwitchByTyping = AutoSwitchPaused() ? 0 : AutoSwitchForApp(_frontMostApp);
         _excludedApps = [NSSet setWithArray:[d arrayForKey:@"ExcludedApps"] ?: @[]];
         UpdateFrontExcluded();
-        vTypingLogKeys = get(@"TypingLogKeys", 1);
-        vTypingLogEnabled = get(@"TypingLogEnabled", 0);
         int hotkey = get(@"SwitchKeyStatus", 0);
         vSwitchKeyStatus = hotkey ? hotkey : 0x7A000206;  // default ⌥Z
         vEmojiHotkey = get(@"EmojiPicker", 0) ? get(@"EmojiHotkey", 0) : 0;
@@ -402,8 +391,6 @@ extern "C" {
     void VikeyInit() {
         queryFrontMostApp();   // so the excluded-app check is right from the first key
         VKLoadSettings();
-        _tlApp = [[NSWorkspace sharedWorkspace] frontmostApplication].bundleIdentifier ?: ([[NSWorkspace sharedWorkspace] frontmostApplication].localizedName ?: @"");
-        [NSTimer scheduledTimerWithTimeInterval:10 repeats:YES block:^(NSTimer* t) { TLFlush(); }];
         
         myEventSource = CGEventSourceCreate(kCGEventSourceStatePrivate);
         pData = (vKeyHookState*)vKeyInit();
@@ -531,7 +518,6 @@ extern "C" {
             if (_languageTemp != -1) {
                 vLanguage = _languageTemp & 0x01;
                 VKLanguageChanged(NO);
-                TLContext(vLanguage);
                 startNewSession();
             } else {
                 saveSmartSwitchKeyData();
@@ -658,7 +644,6 @@ extern "C" {
             vLanguage = 1;
         else
             vLanguage = 0;
-        TLManual(@"hotkey", vLanguage);
         if (HAS_BEEP(vSwitchKeyStatus))
             PlaySwitchSound(vLanguage);
         VKLanguageChanged(YES);
@@ -711,239 +696,6 @@ extern "C" {
         return false;
     }
 
-    // ---- Typing log ---------------------------------------------------------------------
-    // Records manual vs automatic language switches and, when allowed, the keys of each word,
-    // so auto switch can be tuned on real typing. Words are kept in a small buffer; lines are
-    // written to disk on a background queue. Nothing is recorded during secure input
-    // (password fields), in password managers or in terminals (sudo prompts).
-    static dispatch_queue_t _tlQueue;
-    static NSMutableString* _tlPending;
-    static NSMutableDictionary* _tlStats;      // day -> counter name -> count
-    static UniChar _tlWord[64];
-    static int _tlWordLen = 0;
-    static int _tlWordLang = 1;
-    static bool _tlWordTruncated = false;
-    static bool _tlSinceAuto = false;          // no key or click since the last automatic switch
-
-    NSString* TLLogPath() {
-        NSString* dir = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject
-                         stringByAppendingPathComponent:@"Vikey"];
-        [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-        return [dir stringByAppendingPathComponent:@"typing-log.jsonl"];
-    }
-
-    static NSString* TLToday() {
-        static NSDateFormatter* f;
-        if (!f) { f = [NSDateFormatter new]; f.dateFormat = @"yyyy-MM-dd"; f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]; }
-        return [f stringFromDate:[NSDate date]];
-    }
-
-    static NSString* TLTime() {
-        static NSDateFormatter* f;
-        if (!f) { f = [NSDateFormatter new]; f.dateFormat = @"yyyy-MM-dd'T'HH:mm:ss.SSSZZZZZ"; f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"]; }
-        return [f stringFromDate:[NSDate date]];
-    }
-
-    static bool _tlStatsDirty = false;         // counted since the last save
-
-    static void TLLoadStats() {
-        if (_tlStats) return;
-        NSDictionary* saved = [[NSUserDefaults standardUserDefaults] dictionaryForKey:@"TypingLogStats"];
-        _tlStats = [NSMutableDictionary dictionary];
-        for (NSString* day in saved) _tlStats[day] = [saved[day] mutableCopy];
-    }
-
-    static void TLCount(NSString* name) {
-        if (!vTypingLogEnabled) return;
-        TLLoadStats();
-        NSString* day = TLToday();
-        NSMutableDictionary* d = _tlStats[day];
-        if (!d) { d = [NSMutableDictionary dictionary]; _tlStats[day] = d; }
-        d[name] = @([d[name] integerValue] + 1);
-        _tlStatsDirty = true;
-    }
-
-    void TLFlush() {
-        // the stats only when they changed: the 10 s timer runs whether or not anything was typed
-        if (_tlStats && _tlStatsDirty) { [[NSUserDefaults standardUserDefaults] setObject:_tlStats forKey:@"TypingLogStats"]; _tlStatsDirty = false; }
-        if (_tlPending.length == 0) return;
-        NSString* chunk = _tlPending;
-        _tlPending = [NSMutableString new];
-        if (!_tlQueue) _tlQueue = dispatch_queue_create("vikey.typinglog", DISPATCH_QUEUE_SERIAL);
-        NSString* path = TLLogPath();
-        dispatch_async(_tlQueue, ^{
-            NSFileManager* fm = [NSFileManager defaultManager];
-            NSDictionary* attrs = [fm attributesOfItemAtPath:path error:nil];
-            if (attrs && [attrs fileSize] > 20 * 1024 * 1024) { // keep one previous file
-                NSString* old = [[path stringByDeletingPathExtension] stringByAppendingString:@".1.jsonl"];
-                [fm removeItemAtPath:old error:nil];
-                [fm moveItemAtPath:path toPath:old error:nil];
-            }
-            if (![fm fileExistsAtPath:path]) [fm createFileAtPath:path contents:nil attributes:@{NSFilePosixPermissions: @0600}];
-            NSFileHandle* h = [NSFileHandle fileHandleForWritingAtPath:path];
-            [h seekToEndOfFile];
-            [h writeData:[chunk dataUsingEncoding:NSUTF8StringEncoding]];
-            [h closeFile];
-        });
-    }
-
-    void TLClear() {
-        _tlPending = [NSMutableString new];
-        _tlStats = [NSMutableDictionary dictionary];
-        _tlStatsDirty = false;
-        [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"TypingLogStats"];
-        NSString* path = TLLogPath();
-        if (!_tlQueue) _tlQueue = dispatch_queue_create("vikey.typinglog", DISPATCH_QUEUE_SERIAL);
-        dispatch_async(_tlQueue, ^{
-            [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
-            [[NSFileManager defaultManager] removeItemAtPath:[[path stringByDeletingPathExtension] stringByAppendingString:@".1.jsonl"] error:nil];
-        });
-    }
-
-    NSDictionary* TLStatsSnapshot() {
-        TLLoadStats();
-        return [_tlStats copy];
-    }
-
-    /// Runs done on the main thread once everything flushed so far is on disk (and a clear has run).
-    void TLAfterWrites(void (^done)(void)) {
-        TLFlush();
-        if (!_tlQueue) _tlQueue = dispatch_queue_create("vikey.typinglog", DISPATCH_QUEUE_SERIAL);
-        dispatch_async(_tlQueue, ^{ dispatch_async(dispatch_get_main_queue(), done); });
-    }
-
-    static bool TLKeysAllowed() {
-        static NSSet* excluded;
-        if (!excluded) excluded = [NSSet setWithArray:@[
-            // password managers
-            @"com.1password.1password", @"com.agilebits.onepassword7", @"com.bitwarden.desktop", @"com.apple.Passwords",
-            @"com.apple.keychainaccess", @"com.lastpass.LastPass", @"com.dashlane.dashlanephonefinal", @"in.sinew.Enpass-Desktop",
-            @"com.keepassxc.keepassxc", @"com.sinew.Enpass-Desktop", @"com.nordpass.macos.NordPass",
-            // terminals (sudo and ssh passwords are typed in plain view of the event tap)
-            @"com.apple.Terminal", @"com.googlecode.iterm2", @"dev.warp.Warp-Stable", @"com.mitchellh.ghostty",
-            @"io.alacritty", @"net.kovidgoyal.kitty", @"com.github.wez.wezterm", @"co.zeit.hyper", @"com.termius-dmg.mac"]];
-        return vTypingLogKeys && !IsSecureEventInputEnabled() && ![excluded containsObject:_tlApp];
-    }
-
-    static void TLWrite(NSMutableDictionary* d) {
-        if (!vTypingLogEnabled) return;
-        d[@"t"] = TLTime();
-        d[@"app"] = _tlApp ?: @"";
-        if (_siteHost.length > 0) d[@"site"] = _siteHost;
-        NSData* data = [NSJSONSerialization dataWithJSONObject:d options:0 error:nil];
-        if (!data) return;
-        if (!_tlPending) _tlPending = [NSMutableString new];
-        [_tlPending appendString:[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]];
-        [_tlPending appendString:@"\n"];
-        if (_tlPending.length > 8192) TLFlush();
-    }
-
-    static inline NSString* TLLang(int lang) { return lang ? @"vi" : @"en"; }
-
-    /// Ends the word being typed and logs it. reason: the key or action that ended it.
-    void TLEndWord(NSString* reason) {
-        if (_tlWordLen == 0) return;
-        bool hasLetter = false;
-        for (int x = 0; x < _tlWordLen; x++) if (_tlWord[x] != 0x232B) { hasLetter = true; break; }
-        if (hasLetter) TLCount(_tlWordLang ? @"words_vi" : @"words_en");
-        if (hasLetter && TLKeysAllowed()) {
-            NSMutableDictionary* d = [@{@"e": @"word", @"lang": TLLang(_tlWordLang),
-                                        @"keys": [NSString stringWithCharacters:_tlWord length:_tlWordLen], @"end": reason} mutableCopy];
-            if (_tlWordTruncated) d[@"truncated"] = @YES;
-            TLWrite(d);
-        }
-        _tlWordLen = 0;
-        _tlWordTruncated = false;
-    }
-
-    static void TLAppendChar(UniChar c) {
-        if (_tlWordLen == 0) _tlWordLang = vLanguage;
-        if (_tlWordLen < 64) _tlWord[_tlWordLen++] = c; else _tlWordTruncated = true;
-    }
-
-    static NSString* TLKeyName(CGKeyCode key, bool shift) {
-        switch (key) {
-            case KEY_SPACE: return @"space";
-            case KEY_RETURN: case KEY_ENTER: return @"enter";
-            case KEY_TAB: return @"tab";
-            case KEY_ESC: return @"esc";
-            case KEY_LEFT: case KEY_RIGHT: case KEY_UP: case KEY_DOWN: return @"arrow";
-        }
-        Uint16 ch = keyCodeToCharacter(key | (shift ? CAPS_MASK : 0));
-        return ch ? [NSString stringWithCharacters:&ch length:1] : @"other";
-    }
-
-    /// Every key the user presses (not our own synthesized ones, not the switch hotkey).
-    void TLNoteKey(CGKeyCode key, CGEventFlags flags) {
-        if (!vTypingLogEnabled) return;
-        _tlSinceAuto = false;
-        bool shift = flags & kCGEventFlagMaskShift;
-        if (flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate)) {
-            // record which shortcut ended the word, e.g. ⌥⌫ (delete word) is a correction signal
-            NSMutableString* combo = [NSMutableString string];
-            if (flags & kCGEventFlagMaskControl) [combo appendString:@"⌃"];
-            if (flags & kCGEventFlagMaskAlternate) [combo appendString:@"⌥"];
-            if (shift) [combo appendString:@"⇧"];
-            if (flags & kCGEventFlagMaskCommand) [combo appendString:@"⌘"];
-            [combo appendString:key == KEY_DELETE ? @"⌫" : [TLKeyName(key, false) uppercaseString]];
-            TLEndWord(combo);
-            return;
-        }
-        bool caps = shift || (flags & kCGEventFlagMaskAlphaShift);
-        if (key == KEY_DELETE) { TLAppendChar(0x232B); return; } // ⌫
-        if (IsLetterKey(key) || (IS_NUMBER_KEY(key) && !shift)) {
-            Uint16 ch = keyCodeToCharacter(key | (caps ? CAPS_MASK : 0));
-            if (ch) TLAppendChar(ch);
-            return;
-        }
-        TLEndWord(TLKeyName(key, shift));
-    }
-
-    void TLNoteClick() {
-        _tlSinceAuto = false;
-        TLEndWord(@"click");
-    }
-
-    void TLAppChanged() {
-        TLEndWord(@"app");
-        NSRunningApplication* front = [[NSWorkspace sharedWorkspace] frontmostApplication];
-        NSString* b = front.bundleIdentifier ?: front.localizedName;
-        if (b) _tlApp = b;
-    }
-
-    static void TLAuto(NSString* rule, int to) {
-        TLCount([@"auto_" stringByAppendingString:rule]);
-        TLWrite([@{@"e": @"auto", @"rule": rule, @"to": TLLang(to)} mutableCopy]);
-        _tlSinceAuto = true;
-    }
-
-    /// The user switched language by hand. after_auto: right after an automatic switch.
-    void TLManual(NSString* via, int to) {
-        TLEndWord(@"switch");
-        bool afterAuto = _tlSinceAuto;
-        _tlSinceAuto = false;
-        TLCount(@"manual");
-        if (afterAuto) TLCount(@"manual_after_auto");
-        NSMutableDictionary* d = [@{@"e": @"manual", @"via": via, @"to": TLLang(to)} mutableCopy];
-        if (afterAuto) d[@"after_auto"] = @YES;
-        TLWrite(d);
-    }
-
-    /// Backspace undid an automatic correction.
-    static void TLUndo() {
-        TLEndWord(@"undo");
-        _tlSinceAuto = false;
-        TLCount(@"undo");
-        TLWrite([@{@"e": @"undo", @"via": @"backspace", @"to": TLLang(_autoFixUndo.language)} mutableCopy]);
-    }
-
-    static void TLContext(int to) {
-        TLEndWord(@"context");
-        TLCount(@"context");
-        TLWrite([@{@"e": @"context", @"to": TLLang(to)} mutableCopy]);
-    }
-
-
     /// Engine character data to UTF-16. Only valid for the Unicode code table.
     static UniChar CharacterOf(const Uint32& data) {
         if (data & CHAR_CODE_MASK) return (UniChar)(data & 0xFFFF);
@@ -992,7 +744,6 @@ extern "C" {
             CGEventTapPostEvent(_proxy, eventBackSpaceUp);
         }
         PostText(_autoFixUndo.text, _autoFixUndo.textCount);
-        TLUndo();
         if (vLanguage != _autoFixUndo.language) {
             vLanguage = _autoFixUndo.language;
             VKLanguageChanged(YES);
@@ -1013,7 +764,6 @@ extern "C" {
 
     static void AutoSwitchTo(int language, NSString* rule) {
         if (vLanguage == language) return;
-        TLAuto(rule, language);
         vLanguage = language;
         VKLanguageChanged(YES); // updates the menu bar and the per-app/per-site memory
         startNewSession();
@@ -1161,11 +911,18 @@ extern "C" {
      * MAIN Callback.
      */
     CGEventRef VikeyEventCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *refcon) {
-        // macOS turns the tap off when a callback is too slow (busy or memory-starved Mac) or
-        // during secure input, and only tells us once. Turn it straight back on, otherwise
-        // typing silently stops until the app is restarted.
+        // A disabled tap can be recovered only while Accessibility permission remains granted.
+        // Revocation must always pass the original event through untouched.
         if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
-            [VikeyCore reenableEventTap];
+            if (!AXIsProcessTrusted()) {
+                dispatch_async(dispatch_get_main_queue(), ^{ [VikeyCore stop]; });
+            } else {
+                [VikeyCore reenableEventTap];
+            }
+            return event;
+        }
+        if (!AXIsProcessTrusted()) {
+            dispatch_async(dispatch_get_main_queue(), ^{ [VikeyCore stop]; });
             return event;
         }
         if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) == VIKEY_EVENT_TAG) {
@@ -1253,7 +1010,6 @@ extern "C" {
         }
         if (type == kCGEventKeyDown || type == kCGEventLeftMouseDown || type == kCGEventRightMouseDown) {
             _autoFixUndo.active = keepUndo;
-            if (type == kCGEventKeyDown) TLNoteKey(_keycode, _flag); else TLNoteClick();
         }
 
         // Also check correct event hooked
@@ -1326,14 +1082,7 @@ extern "C" {
     void VikeyInit(void);
     void VKLoadSettings(void);
     CGEventRef VikeyEventCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void* refcon);
-    void TLAppChanged(void);
-    void TLManual(NSString* via, int to);
     void PauseAutoSwitchAfterManual(void);
-    void TLFlush(void);
-    void TLClear(void);
-    NSString* TLLogPath(void);
-    NSDictionary* TLStatsSnapshot(void);
-    void TLAfterWrites(void (^done)(void));
     void OnFocusChanged(void);
     void RequestNewSession(void);
     void OnActiveAppChanged(void);
@@ -1381,26 +1130,42 @@ static NSTimer* _watchdog = nil;
     return AXIsProcessTrusted();
 }
 
-+ (void)requestAccessibility {
-    NSDictionary* options = @{(__bridge NSString*)kAXTrustedCheckOptionPrompt: @YES};
-    AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
-}
-
 + (BOOL)start {
-    if (_eventTap) return YES;
+    if (!AXIsProcessTrusted()) {
+        [self stop];
+        return NO;
+    }
+    if (_eventTap && CFMachPortIsValid(_eventTap)) return YES;
+    if (_eventTap) [self stop];
     if (!_inited) { VikeyInit(); _inited = YES; }
     CGEventMask mask = (1 << kCGEventKeyDown) | (1 << kCGEventKeyUp) | (1 << kCGEventFlagsChanged) |
                        (1 << kCGEventLeftMouseDown) | (1 << kCGEventRightMouseDown) | (1 << kCGEventOtherMouseDown);
     _eventTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask, VikeyEventCallback, NULL);
     if (!_eventTap) return NO;
     _runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, _eventTap, 0);
+    if (!_runLoopSource) {
+        CFMachPortInvalidate(_eventTap);
+        CFRelease(_eventTap);
+        _eventTap = NULL;
+        return NO;
+    }
     CFRunLoopAddSource(CFRunLoopGetMain(), _runLoopSource, kCFRunLoopCommonModes);
     CGEventTapEnable(_eventTap, true);
-    // Safety net: if macOS ever leaves the tap off (missed disable event, dead port), bring it back within 2 s.
+    [self resetTyping];
+
+    // The watchdog may recover a disabled tap only while Accessibility permission is still trusted.
     if (!_watchdog) {
         _watchdog = [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer* t) {
+            if (!AXIsProcessTrusted()) {
+                [VikeyCore stop];
+                return;
+            }
             if (!_eventTap) return;
-            if (!CFMachPortIsValid(_eventTap)) { [VikeyCore stop]; [VikeyCore start]; [VikeyCore resetTyping]; return; }
+            if (!CFMachPortIsValid(_eventTap)) {
+                [VikeyCore stop];
+                [VikeyCore start];
+                return;
+            }
             if (!CGEventTapIsEnabled(_eventTap)) [VikeyCore reenableEventTap];
         }];
     }
@@ -1414,19 +1179,31 @@ static NSTimer* _watchdog = nil;
         _runLoopSource = NULL;
     }
     if (_eventTap) {
-        CGEventTapEnable(_eventTap, false);
+        if (CFMachPortIsValid(_eventTap)) CGEventTapEnable(_eventTap, false);
         CFMachPortInvalidate(_eventTap);
         CFRelease(_eventTap);
         _eventTap = NULL;
     }
+
+    // Forget partial chords and engine state: keys typed while permission was absent must not be replayed.
+    _lastFlag = 0;
+    _modifierChordUsed = false;
+    _hasJustUsedHotKey = false;
+    _proxy = NULL;
+    _autoFixUndo.active = false;
+    if (_inited) [self resetTyping];
 }
 
-+ (BOOL)isRunning { return _eventTap != NULL; }
++ (BOOL)isRunning { return _eventTap != NULL && CFMachPortIsValid(_eventTap); }
 
 + (void)reenableEventTap {
     if (!_eventTap) return;
+    if (!AXIsProcessTrusted() || !CFMachPortIsValid(_eventTap)) {
+        [self stop];
+        return;
+    }
     CGEventTapEnable(_eventTap, true);
-    [self resetTyping];   // keys typed while the tap was off reached the app unseen: the word on screen isn't the engine's
+    [self resetTyping];   // keys typed while the tap was off reached the app unseen
 }
 
 + (int)language { return vLanguage; }
@@ -1435,7 +1212,6 @@ static NSTimer* _watchdog = nil;
     if (vLanguage == language) return;
     vLanguage = language;
     PauseAutoSwitchAfterManual();
-    TLManual(@"menu", language);
     VKLanguageChanged(YES);
     startNewSession();
 }
@@ -1446,7 +1222,6 @@ static NSTimer* _watchdog = nil;
 }
 
 + (void)frontmostAppChanged {
-    TLAppChanged();
     OnFocusChanged();
     if (!_inited) return;
     RequestNewSession();
@@ -1498,10 +1273,5 @@ static NSTimer* _watchdog = nil;
     }
 }
 
-+ (NSString*)typingLogPath { return TLLogPath(); }
-+ (NSDictionary*)typingLogStats { return TLStatsSnapshot(); }
-+ (void)flushTypingLog { TLFlush(); }
-+ (void)flushTypingLogThen:(void (^)(void))done { TLAfterWrites(done); }
-+ (void)clearTypingLog { TLClear(); }
 
 @end
