@@ -23,29 +23,58 @@ final class AppState: ObservableObject {
         }
     }
 
-    /// Starts the keyboard core when Accessibility is granted; otherwise shows onboarding and waits.
+    /// Starts the keyboard core and keeps checking permission for the entire time Vikey is running.
     func startIfPossible() {
-        if tryStart() { return }
-        isRunning = false
-        needsOnboarding = true
-        OnboardingWindow.show()
-        if permissionTimer == nil {
-            // retries quietly: if macOS reports the permission but still refuses the tap (a stale entry after an
-            // update), showing onboarding again every second would keep stealing focus from the user's app
-            permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
-                Task { @MainActor in _ = AppState.shared.tryStart() }
-            }
+        updateAccessibilityState()
+        guard permissionTimer == nil else { return }
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.updateAccessibilityState() }
         }
     }
 
-    private func tryStart() -> Bool {
-        guard VikeyCore.isAccessibilityTrusted(), VikeyCore.start() else { return false }
+    func suspendForSleep() {
+        isSleeping = true
+        VikeyCore.stop()
+        isRunning = false
+    }
+
+    func resumeAfterSleep() {
+        isSleeping = false
+        updateAccessibilityState()
+    }
+
+    private func updateAccessibilityState() {
+        guard !isSleeping else { return }
+
+        guard VikeyCore.isAccessibilityTrusted() else {
+            if VikeyCore.isRunning() { VikeyCore.stop() }
+            if isRunning || !needsOnboarding {
+                isRunning = false
+                needsOnboarding = true
+                OnboardingWindow.show()
+            }
+            return
+        }
+
+        if VikeyCore.isRunning() {
+            isRunning = true
+            needsOnboarding = false
+            language = Int(VikeyCore.language())
+            return
+        }
+
+        guard VikeyCore.start() else {
+            isRunning = false
+            if !needsOnboarding {
+                needsOnboarding = true
+                OnboardingWindow.show()
+            }
+            return
+        }
+
         isRunning = true
         needsOnboarding = false
         language = Int(VikeyCore.language())
-        permissionTimer?.invalidate()
-        permissionTimer = nil
-        return true
     }
 
     func setLanguage(_ value: Int) {
