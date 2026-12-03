@@ -144,16 +144,14 @@ struct OnboardingView: View {
             Text("Vikey cần quyền Trợ năng (Accessibility) để biến phím bạn gõ thành chữ tiếng Việt. Mọi thứ xử lý ngay trên máy, không gửi đi đâu.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 8) {
-                Label("Bấm nút bên dưới để mở Cài đặt hệ thống", systemImage: "1.circle.fill")
-                Label("Bật Vikey trong danh sách Trợ năng", systemImage: "2.circle.fill")
+                Label("Bấm nút bên dưới để hiện yêu cầu cấp quyền của macOS", systemImage: "1.circle.fill")
+                Label("Trong hộp thoại, chọn mở Cài đặt hệ thống rồi bật Vikey trong danh sách Trợ năng", systemImage: "2.circle.fill")
                 Label("Quay lại đây, Vikey sẽ tự bắt đầu", systemImage: "3.circle.fill")
             }
             .foregroundStyle(.secondary)
             HStack {
-                Button("Mở Cài đặt hệ thống") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-                        NSWorkspace.shared.open(url)
-                    }
+                Button("Yêu cầu quyền Trợ năng") {
+                    VikeyCore.requestAccessibility()
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
                 Spacer()

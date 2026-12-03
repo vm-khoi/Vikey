@@ -137,29 +137,47 @@ struct MainView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     @ViewBuilder private var vietRows: some View {
+        VStack(alignment: .center, spacing: 10) {
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Tip("Kiểu gõ", "Telex: [ ra ơ, ] ra ư, w ra ư. Telex đơn giản 1: [ ] là dấu ngoặc, w đứng riêng vẫn là w. Telex đơn giản 2: [ ] là dấu ngoặc, w vẫn ra ư. Cả ba kiểu đều gõ uw, ow, aw ra ư, ơ, ă.")
                 Picker(selection: Binding(get: { telexStyle }, set: { telexStyle = $0; Preferences.apply() })) {
                     Text("Telex").tag(0)
                     Text("Telex đơn giản 1").tag(1)
                     Text("Telex đơn giản 2").tag(2)
-                } label: {
-                    Tip("Kiểu gõ", "Telex: [ ra ơ, ] ra ư, w ra ư. Telex đơn giản 1: [ ] là dấu ngoặc, w đứng riêng vẫn là w. Telex đơn giản 2: [ ] là dấu ngoặc, w vẫn ra ư. Cả ba kiểu đều gõ uw, ow, aw ra ư, ơ, ă.")
-                }
+                } label: { EmptyView() }
+                .labelsHidden()
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Tip("Đặt dấu", "Vị trí dấu thanh với oa, oe, uy: kiểu mới (hoà, thuý) hoặc kiểu cũ (hòa, thúy).")
                 Picker(selection: Binding(get: { modern }, set: { modern = $0; Preferences.apply() })) {
                     Text("hoà, thuý").tag(1)
                     Text("hòa, thúy").tag(0)
-                } label: {
-                    Tip("Đặt dấu", "Vị trí dấu thanh với oa, oe, uy: kiểu mới (hoà, thuý) hoặc kiểu cũ (hòa, thúy).")
-                }
+                } label: { EmptyView() }
+                .labelsHidden()
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 14) {
                 Toggle(isOn: flag($spelling)) {
                     Tip("Kiểm tra chính tả", "Chỉ bỏ dấu khi từ đang gõ đúng quy tắc chính tả tiếng Việt.")
                 }
+                .fixedSize()
                 Toggle(isOn: flag($restore)) {
                     Tip("Trả lại phím khi sai", "Khi gõ xong một từ sai chính tả tiếng Việt, Vikey trả lại đúng các phím bạn đã gõ.")
                 }
+                .fixedSize()
                 .disabled(spelling == 0)
                 Toggle(isOn: flag($teencode)) {
                     Tip("Chính tả teencode", "Giữ các từ kiểu chat như zui zẻ, zậy, dzô, gòy, thík, bíe thay vì trả lại phím. Chỉ những từ teencode quen thuộc, nên từ tiếng Anh như zero, look vẫn giữ nguyên.")
                 }
+                .fixedSize()
+            }
+            .toggleStyle(.checkbox)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
     }
     @ViewBuilder private var emojiRows: some View {
                 Toggle(isOn: Binding(get: { emojiOn != 0 }, set: { on in

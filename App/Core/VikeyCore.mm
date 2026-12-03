@@ -1130,6 +1130,11 @@ static NSTimer* _watchdog = nil;
     return AXIsProcessTrusted();
 }
 
++ (void)requestAccessibility {
+    NSDictionary* options = @{(__bridge NSString*)kAXTrustedCheckOptionPrompt: @YES};
+    AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
+}
+
 + (BOOL)start {
     if (!AXIsProcessTrusted()) {
         [self stop];

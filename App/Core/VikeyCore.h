@@ -14,6 +14,8 @@ extern NSNotificationName const VikeyLanguageDidChangeNotification;
 
 /// Vikey needs Accessibility permission to read and rewrite keystrokes.
 + (BOOL)isAccessibilityTrusted;
+/// Shows macOS's native Accessibility permission prompt without opening System Settings automatically.
++ (void)requestAccessibility;
 /// Starts the event tap. Returns NO if macOS refused (permission missing).
 + (BOOL)start;
 + (void)stop;
