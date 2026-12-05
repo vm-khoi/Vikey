@@ -45,7 +45,7 @@ struct MainView: View {
                     settingsForm
                 }
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .fixedSize(horizontal: false, vertical: tab != "excluded")
             Spacer(minLength: 0)
         }
         .frame(maxWidth: 520, alignment: .top)
@@ -53,16 +53,17 @@ struct MainView: View {
         .frame(width: 552, height: 250, alignment: .top)
     }
 
-    private var settingsForm: some View {
-        Form {
-            switch tab {
-            case "auto": Section { autoRows }
-            case "viet": Section { vietRows }
-            case "emoji": Section { emojiRows }
-            case "excluded": Section { excludedRows }
-            default:
-                Section { hotkeyRows }
-                Section { generalRows }
+    @ViewBuilder private var settingsForm: some View {
+        if tab == "excluded" {
+            excludedRows
+        } else {
+            Form {
+                switch tab {
+                case "auto": Section { autoRows }
+                case "viet": Section { vietRows }
+                case "emoji": Section { emojiRows }
+                default: Section { hotkeyRows }
+                }
             }
         }
     }
@@ -102,36 +103,47 @@ struct MainView: View {
     // MARK: rows of each tab
 
     @ViewBuilder private var hotkeyRows: some View {
-                HStack {
-                    Tip("Phím chuyển Anh/Việt", "Bấm tổ hợp phím này để chuyển giữa tiếng Việt và tiếng Anh. Bấm vào ô để đặt phím khác.")
-                    Spacer()
-                    HotkeyRecorder(raw: Binding(get: { hotkeyRaw }, set: { k in
-                        guard emojiOn == 0 || !Hotkey.sameKeys(k, emojiKey) else { return }   // already the emoji picker's (only while it's on)
-                        hotkeyRaw = k; Preferences.apply()
-                    }))
-                }
-                Toggle(isOn: Binding(
-                    get: { Hotkey(raw: hotkeyRaw).beep },
-                    set: { var h = Hotkey(raw: hotkeyRaw); h.beep = $0; hotkeyRaw = h.raw; Preferences.apply() })) {
-                    Tip("Âm báo khi chuyển", "Phát một âm ngắn mỗi lần bạn bấm phím chuyển Anh/Việt: lên giọng khi sang tiếng Việt, xuống giọng khi sang tiếng Anh.")
-                }
+        HStack(spacing: 14) {
+            Toggle(isOn: Binding(
+                get: { Hotkey(raw: hotkeyRaw).beep },
+                set: { var h = Hotkey(raw: hotkeyRaw); h.beep = $0; hotkeyRaw = h.raw; Preferences.apply() })) {
+                Tip("Âm báo khi chuyển", "Phát một âm ngắn mỗi lần bạn bấm phím chuyển Anh/Việt: lên giọng khi sang tiếng Việt, xuống giọng khi sang tiếng Anh.")
+            }
+            .fixedSize()
+            Toggle(isOn: Binding(get: { launchAtLogin }, set: { LaunchAtLogin.set($0); launchAtLogin = LaunchAtLogin.isEnabled })) {
+                Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey khi bạn đăng nhập vào máy Mac. Hỗ trợ macOS 12 trở lên.")
+            }
+            .fixedSize()
+        }
+        .toggleStyle(.checkbox)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
     @ViewBuilder private var autoRows: some View {
         VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 16) {
                 Toggle(isOn: flag($autoSwitch)) {
                     Tip("Tự chuyển Anh/Việt", "Gõ một từ tiếng Anh khi đang ở tiếng Việt (hoặc ngược lại), Vikey tự sửa từ đó và chuyển chế độ. Bấm Xoá ngay sau đó để hoàn tác.")
                 }
-                Toggle(isOn: flag($pauseAfterManual)) {
-                    Tip("Tạm dừng 5 giây", "Khi bạn tự bấm chuyển Anh/Việt, Vikey không tự chuyển trong 5 giây, để giữ đúng lựa chọn của bạn.")
-                }
-                .disabled(autoSwitch == 0)
+                .fixedSize()
+                Spacer(minLength: 0)
                 Toggle(isOn: flag($smartSwitch)) {
                     Tip("Nhớ theo ứng dụng", "Vikey nhớ bạn dùng tiếng Anh hay tiếng Việt ở mỗi ứng dụng và tự chuyển lại khi bạn quay về ứng dụng đó.")
                 }
+                .fixedSize()
+            }
+            HStack(spacing: 16) {
+                Toggle(isOn: flag($pauseAfterManual)) {
+                    Tip("Tạm dừng 5 giây", "Khi bạn tự bấm chuyển Anh/Việt, Vikey không tự chuyển trong 5 giây, để giữ đúng lựa chọn của bạn.")
+                }
+                .fixedSize()
+                .disabled(autoSwitch == 0)
+                Spacer(minLength: 0)
                 Toggle(isOn: Binding(get: { perSite }, set: { setPerSite($0) })) {
                     Tip("Nhớ theo trang web", "Trong Safari, Chrome, Edge, Brave, Arc, Vivaldi, Opera: nhớ tiếng Anh hay tiếng Việt cho từng trang web. Cần quyền đọc địa chỉ tab đang mở, chỉ dùng trên máy bạn.")
                 }
+                .fixedSize()
                 .disabled(smartSwitch == 0)
+            }
         }
         .toggleStyle(.checkbox)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -197,41 +209,49 @@ struct MainView: View {
                     }
                 }
     }
-    @ViewBuilder private var excludedRows: some View {
-                Text("Trong các ứng dụng này Vikey không gõ tiếng Việt và không tự chuyển (hợp với phần mềm điều khiển máy từ xa). Phím chuyển Anh/Việt vẫn dùng được.")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                ForEach(excluded.filter(ExcludedApps.isInstalled), id: \.self) { id in
-                    let info = ExcludedApps.info(id)
-                    HStack(spacing: 8) {
-                        if let icon = info.icon { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
-                        else { Image(systemName: "app").frame(width: 18, height: 18).foregroundStyle(.secondary) }
-                        Text(info.name)
-                        Spacer()
-                        Button { ExcludedApps.remove(id); excluded = ExcludedApps.all } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.plain).foregroundStyle(.secondary)
-                            .accessibilityLabel("Bỏ \(info.name)")
-                            .help(id)
-                    }
-                }
-                HStack {
-                    Menu("Thêm ứng dụng") {
-                        ForEach(ExcludedApps.runningApps().filter { !excluded.contains($0.id) }, id: \.id) { app in
-                            Button(app.name) { ExcludedApps.add(app.id); excluded = ExcludedApps.all }
+    private var excludedRows: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Trong các ứng dụng này Vikey không gõ tiếng Việt và không tự chuyển (hợp với phần mềm điều khiển máy từ xa). Phím chuyển Anh/Việt vẫn dùng được.")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(excluded.filter(ExcludedApps.isInstalled), id: \.self) { id in
+                        let info = ExcludedApps.info(id)
+                        HStack(spacing: 8) {
+                            if let icon = info.icon { Image(nsImage: icon).resizable().frame(width: 18, height: 18) }
+                            else { Image(systemName: "app").frame(width: 18, height: 18).foregroundStyle(.secondary) }
+                            Text(info.name)
+                            Spacer()
+                            Button { ExcludedApps.remove(id); excluded = ExcludedApps.all } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(.plain).foregroundStyle(.secondary)
+                                .accessibilityLabel("Bỏ \(info.name)")
+                                .help(id)
                         }
-                        Divider()
-                        Button("Chọn ứng dụng khác…") { ExcludedApps.pickAndAdd(); excluded = ExcludedApps.all }
                     }
-                    .fixedSize()
-                    Spacer()
-                    Button("Mặc định") { ExcludedApps.resetToDefaults(); excluded = ExcludedApps.all }
                 }
-    }
-    @ViewBuilder private var generalRows: some View {
-        Toggle(isOn: Binding(get: { launchAtLogin }, set: { LaunchAtLogin.set($0); launchAtLogin = LaunchAtLogin.isEnabled })) {
-            Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey khi bạn đăng nhập vào máy Mac. Hỗ trợ macOS 12 trở lên.")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            HStack {
+                Menu("Thêm ứng dụng") {
+                    ForEach(ExcludedApps.runningApps().filter { !excluded.contains($0.id) }, id: \.id) { app in
+                        Button(app.name) { ExcludedApps.add(app.id); excluded = ExcludedApps.all }
+                    }
+                    Divider()
+                    Button("Chọn ứng dụng khác…") { ExcludedApps.pickAndAdd(); excluded = ExcludedApps.all }
+                }
+                .fixedSize()
+                Spacer()
+                Button("Mặc định") { ExcludedApps.resetToDefaults(); excluded = ExcludedApps.all }
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .disabled(!LaunchAtLogin.isSupported)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     /// Turning per-site memory on asks for the browser permission right away.

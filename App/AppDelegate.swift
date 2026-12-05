@@ -106,8 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // working in immediately before opening the menu.
         rememberFrontmostApplication(NSWorkspace.shared.frontmostApplication)
         menu.removeAllItems()
-        let languageItem = NSMenuItem(title: currentLanguageTitle, action: nil, keyEquivalent: "")
-        languageItem.isEnabled = false
+        let languageItem = NSMenuItem(title: currentLanguageTitle, action: #selector(toggleLanguage(_:)), keyEquivalent: "")
+        languageItem.target = self
         languageMenuItem = languageItem
         menu.addItem(languageItem)
         menu.addItem(.separator())
@@ -128,6 +128,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let quitItem = NSMenuItem(title: "Thoát", action: #selector(quit(_:)), keyEquivalent: "")
         menu.addItem(quitItem)
         for item in menu.items where item.action != nil { item.target = self }
+    }
+
+    @MainActor @objc private func toggleLanguage(_ sender: NSMenuItem) {
+        AppState.shared.toggleLanguage()
     }
 
     @MainActor @objc private func openMainWindow(_ sender: NSMenuItem) {

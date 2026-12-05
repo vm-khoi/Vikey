@@ -20,7 +20,6 @@ extern NSNotificationName const VikeyLanguageDidChangeNotification;
 + (BOOL)start;
 + (void)stop;
 + (BOOL)isRunning;
-+ (void)reenableEventTap;
 
 /// 1 = Vietnamese, 0 = English.
 + (int)language;

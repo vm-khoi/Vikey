@@ -1,5 +1,6 @@
 import Foundation
 import ServiceManagement
+import CoreServices
 
 /// UserDefaults keys shared with the keyboard core (VikeyCore.mm reads them in VKLoadSettings).
 enum PrefKey {
@@ -61,20 +62,47 @@ enum LaunchAtLogin {
         return UserDefaults.standard.bool(forKey: legacyEnabledKey)
     }
 
-    static func set(_ on: Bool) {
+    @discardableResult
+    static func set(_ on: Bool) -> Bool {
         if #available(macOS 13.0, *) {
             do {
                 if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                return on
+                    ? SMAppService.mainApp.status == .enabled
+                    : SMAppService.mainApp.status != .enabled
             } catch {
-                NSLog("Vikey: launch at login change failed: \\(error)")
-            }
-        } else {
-            let changed = SMLoginItemSetEnabled(legacyHelperIdentifier as CFString, on)
-            if changed {
-                UserDefaults.standard.set(on, forKey: legacyEnabledKey)
-            } else {
-                NSLog("Vikey: legacy launch at login change failed")
+                NSLog("Vikey: launch at login change failed: %@", String(describing: error))
+                return false
             }
         }
+
+        if on {
+            let helperURL = Bundle.main.bundleURL
+                .appendingPathComponent("Contents/Library/LoginItems", isDirectory: true)
+                .appendingPathComponent("VikeyLoginHelper.app", isDirectory: true)
+            guard FileManager.default.fileExists(atPath: helperURL.path),
+                  let helperBundle = Bundle(url: helperURL),
+                  helperBundle.bundleIdentifier == legacyHelperIdentifier,
+                  let executable = helperBundle.executableURL,
+                  FileManager.default.isExecutableFile(atPath: executable.path) else {
+                NSLog("Vikey: embedded login helper is missing or invalid at %@", helperURL.path)
+                return false
+            }
+
+            let registration = LSRegisterURL(helperURL as CFURL, true)
+            guard registration == noErr else {
+                NSLog("Vikey: could not register login helper with Launch Services (%d)", registration)
+                return false
+            }
+        }
+
+        let changed = SMLoginItemSetEnabled(legacyHelperIdentifier as CFString, on)
+        guard changed else {
+            NSLog("Vikey: legacy launch at login change failed")
+            return false
+        }
+        UserDefaults.standard.set(on, forKey: legacyEnabledKey)
+        return true
+
     }
 }

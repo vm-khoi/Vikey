@@ -911,14 +911,11 @@ extern "C" {
      * MAIN Callback.
      */
     CGEventRef VikeyEventCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *refcon) {
-        // A disabled tap can be recovered only while Accessibility permission remains granted.
-        // Revocation must always pass the original event through untouched.
+        // Never revive a tap that macOS has disabled. In particular, Accessibility-list
+        // removal can race AXIsProcessTrusted(); stopping this tap is safer than re-enabling it.
+        // AppState will create a new tap only after its next permission check.
         if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
-            if (!AXIsProcessTrusted()) {
-                dispatch_async(dispatch_get_main_queue(), ^{ [VikeyCore stop]; });
-            } else {
-                [VikeyCore reenableEventTap];
-            }
+            dispatch_async(dispatch_get_main_queue(), ^{ [VikeyCore stop]; });
             return event;
         }
         if (!AXIsProcessTrusted()) {
@@ -1124,7 +1121,6 @@ static void VKLanguageChanged(BOOL rememberForContext) {
 static BOOL _inited = NO;
 static CFMachPortRef _eventTap = NULL;
 static CFRunLoopSourceRef _runLoopSource = NULL;
-static NSTimer* _watchdog = nil;
 
 + (BOOL)isAccessibilityTrusted {
     return AXIsProcessTrusted();
@@ -1140,7 +1136,7 @@ static NSTimer* _watchdog = nil;
         [self stop];
         return NO;
     }
-    if (_eventTap && CFMachPortIsValid(_eventTap)) return YES;
+    if (_eventTap && CFMachPortIsValid(_eventTap) && CGEventTapIsEnabled(_eventTap)) return YES;
     if (_eventTap) [self stop];
     if (!_inited) { VikeyInit(); _inited = YES; }
     CGEventMask mask = (1 << kCGEventKeyDown) | (1 << kCGEventKeyUp) | (1 << kCGEventFlagsChanged) |
@@ -1158,22 +1154,6 @@ static NSTimer* _watchdog = nil;
     CGEventTapEnable(_eventTap, true);
     [self resetTyping];
 
-    // The watchdog may recover a disabled tap only while Accessibility permission is still trusted.
-    if (!_watchdog) {
-        _watchdog = [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:YES block:^(NSTimer* t) {
-            if (!AXIsProcessTrusted()) {
-                [VikeyCore stop];
-                return;
-            }
-            if (!_eventTap) return;
-            if (!CFMachPortIsValid(_eventTap)) {
-                [VikeyCore stop];
-                [VikeyCore start];
-                return;
-            }
-            if (!CGEventTapIsEnabled(_eventTap)) [VikeyCore reenableEventTap];
-        }];
-    }
     return YES;
 }
 
@@ -1199,16 +1179,8 @@ static NSTimer* _watchdog = nil;
     if (_inited) [self resetTyping];
 }
 
-+ (BOOL)isRunning { return _eventTap != NULL && CFMachPortIsValid(_eventTap); }
-
-+ (void)reenableEventTap {
-    if (!_eventTap) return;
-    if (!AXIsProcessTrusted() || !CFMachPortIsValid(_eventTap)) {
-        [self stop];
-        return;
-    }
-    CGEventTapEnable(_eventTap, true);
-    [self resetTyping];   // keys typed while the tap was off reached the app unseen
++ (BOOL)isRunning {
+    return _eventTap != NULL && CFMachPortIsValid(_eventTap) && CGEventTapIsEnabled(_eventTap);
 }
 
 + (int)language { return vLanguage; }

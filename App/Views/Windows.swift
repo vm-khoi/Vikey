@@ -29,6 +29,7 @@ final class HostedWindow<Content: View> {
             w.title = title
             w.styleMask = resizable ? [.titled, .closable, .miniaturizable, .resizable] : [.titled, .closable, .miniaturizable]
             w.isReleasedWhenClosed = false
+            w.isMovableByWindowBackground = true
             if hideTitle {
                 w.titleVisibility = .hidden
                 w.titlebarAppearsTransparent = true
