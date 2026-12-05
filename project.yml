@@ -37,10 +37,9 @@ targets:
             echo "error: VikeyLoginHelper.app was not built at $helper_source"
             exit 1
           fi
-          if [ ! -d "$helper_destination" ]; then
-            mkdir -p "$(dirname "$helper_destination")"
-            ditto "$helper_source" "$helper_destination"
-          fi
+          mkdir -p "$(dirname "$helper_destination")"
+          rm -rf "$helper_destination"
+          ditto "$helper_source" "$helper_destination"
           if [ ! -x "$helper_destination/Contents/MacOS/VikeyLoginHelper" ]; then
             echo "error: embedded login helper executable is missing"
             exit 1

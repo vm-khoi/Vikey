@@ -102,7 +102,7 @@ final class HostedWindow<Content: View> {
 @MainActor
 enum Windows {
     static let main: HostedWindow<MainView> = {
-        let w = HostedWindow(title: "Vikey", size: NSSize(width: 552, height: 250), resizable: false) { MainView() }
+        let w = HostedWindow(title: "Vikey", size: NSSize(width: 552, height: 340), resizable: false) { MainView() }
         w.hideTitle = true
         return w
     }()

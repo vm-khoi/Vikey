@@ -103,46 +103,65 @@ struct MainView: View {
     // MARK: rows of each tab
 
     @ViewBuilder private var hotkeyRows: some View {
-        HStack(spacing: 14) {
-            Toggle(isOn: Binding(
-                get: { Hotkey(raw: hotkeyRaw).beep },
-                set: { var h = Hotkey(raw: hotkeyRaw); h.beep = $0; hotkeyRaw = h.raw; Preferences.apply() })) {
-                Tip("Âm báo khi chuyển", "Phát một âm ngắn mỗi lần bạn bấm phím chuyển Anh/Việt: lên giọng khi sang tiếng Việt, xuống giọng khi sang tiếng Anh.")
+        VStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                Tip("Phím chuyển Anh/Việt", "Bấm tổ hợp phím này để chuyển giữa tiếng Việt và tiếng Anh. Bấm vào ô để đặt phím khác.")
+                HotkeyRecorder(raw: Binding(get: { hotkeyRaw }, set: { key in
+                    guard emojiOn == 0 || !Hotkey.sameKeys(key, emojiKey) else { return }
+                    hotkeyRaw = key
+                    Preferences.apply()
+                }))
+                Spacer(minLength: 0)
             }
-            .fixedSize()
-            Toggle(isOn: Binding(get: { launchAtLogin }, set: { LaunchAtLogin.set($0); launchAtLogin = LaunchAtLogin.isEnabled })) {
-                Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey khi bạn đăng nhập vào máy Mac. Hỗ trợ macOS 12 trở lên.")
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                Toggle(isOn: Binding(
+                    get: { Hotkey(raw: hotkeyRaw).beep },
+                    set: { var h = Hotkey(raw: hotkeyRaw); h.beep = $0; hotkeyRaw = h.raw; Preferences.apply() })) {
+                    Tip("Âm báo khi chuyển", "Phát một âm ngắn mỗi lần bạn bấm phím chuyển Anh/Việt: lên giọng khi sang tiếng Việt, xuống giọng khi sang tiếng Anh.")
+                }
+                .fixedSize()
+                Spacer(minLength: 28)
+                Toggle(isOn: Binding(get: { launchAtLogin }, set: { LaunchAtLogin.set($0); launchAtLogin = LaunchAtLogin.isEnabled })) {
+                    Tip("Mở Vikey khi đăng nhập", "Tự mở Vikey khi bạn đăng nhập vào máy Mac. Hỗ trợ macOS 12 trở lên.")
+                }
+                .fixedSize()
+                Spacer(minLength: 0)
             }
-            .fixedSize()
+            .toggleStyle(.checkbox)
         }
-        .toggleStyle(.checkbox)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .center)
     }
     @ViewBuilder private var autoRows: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 16) {
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
                 Toggle(isOn: flag($autoSwitch)) {
                     Tip("Tự chuyển Anh/Việt", "Gõ một từ tiếng Anh khi đang ở tiếng Việt (hoặc ngược lại), Vikey tự sửa từ đó và chuyển chế độ. Bấm Xoá ngay sau đó để hoàn tác.")
                 }
                 .fixedSize()
-                Spacer(minLength: 0)
+                Spacer(minLength: 28)
                 Toggle(isOn: flag($smartSwitch)) {
                     Tip("Nhớ theo ứng dụng", "Vikey nhớ bạn dùng tiếng Anh hay tiếng Việt ở mỗi ứng dụng và tự chuyển lại khi bạn quay về ứng dụng đó.")
                 }
                 .fixedSize()
+                Spacer(minLength: 0)
             }
-            HStack(spacing: 16) {
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
                 Toggle(isOn: flag($pauseAfterManual)) {
                     Tip("Tạm dừng 5 giây", "Khi bạn tự bấm chuyển Anh/Việt, Vikey không tự chuyển trong 5 giây, để giữ đúng lựa chọn của bạn.")
                 }
                 .fixedSize()
                 .disabled(autoSwitch == 0)
-                Spacer(minLength: 0)
+                Spacer(minLength: 28)
                 Toggle(isOn: Binding(get: { perSite }, set: { setPerSite($0) })) {
                     Tip("Nhớ theo trang web", "Trong Safari, Chrome, Edge, Brave, Arc, Vivaldi, Opera: nhớ tiếng Anh hay tiếng Việt cho từng trang web. Cần quyền đọc địa chỉ tab đang mở, chỉ dùng trên máy bạn.")
                 }
                 .fixedSize()
                 .disabled(smartSwitch == 0)
+                Spacer(minLength: 0)
             }
         }
         .toggleStyle(.checkbox)
